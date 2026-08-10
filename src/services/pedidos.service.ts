@@ -340,24 +340,46 @@ export const pedidosService = {
     const limit = Math.max(1, Number(params.limit || 20));
     const from = (page - 1) * limit;
     const to = page * limit - 1;
-
+    // base query: select all pedidos ordered by created_at desc
     let query = supabase.from('pedidos').select('*', { count: 'exact' }).order('created_at', { ascending: false });
 
-    if (params.search) {
-      const s = String(params.search).trim();
-      // search by id or client name
-      query = query.or(`id.ilike.%${s}%,cliente_nombre.ilike.%${s}%`);
+    // Normalize inputs
+    const search = typeof params.search === 'string' ? params.search.trim() : '';
+    const rawEstado = typeof params.estado === 'string' ? params.estado.trim().toLowerCase() : '';
+    const fechaDesde = typeof params.fechaDesde === 'string' ? params.fechaDesde.trim() : '';
+    const fechaHasta = typeof params.fechaHasta === 'string' ? params.fechaHasta.trim() : '';
+
+    const normalizeEstadoFilter = (value: string) => {
+      if (!value || value === 'todos') return '';
+      if (value === 'en_preparacion' || value === 'en_cocina') return 'en_cocina';
+      if (value === 'completados') return 'completado';
+      if (['pendiente', 'en_camino', 'completado', 'cancelado'].includes(value)) return value;
+      return value;
+    };
+
+    const estado = normalizeEstadoFilter(rawEstado);
+
+    // If search provided, filter by exact UUID or partial text on text columns only
+    if (search) {
+      const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (uuidPattern.test(search)) {
+        query = query.eq('id', search);
+      } else {
+        query = query.or(`cliente_nombre.ilike.%${search}%,direccion.ilike.%${search}%`);
+      }
     }
 
-    if (params.estado) {
-      query = query.eq('estado', params.estado);
+    // Apply estado filter only when it's set and not the 'Todos' placeholder
+    if (estado) {
+      query = query.eq('estado', estado);
     }
 
-    if (params.fechaDesde) {
-      query = query.gte('created_at', params.fechaDesde);
+    // Date filters: only add when non-empty strings are provided
+    if (fechaDesde) {
+      query = query.gte('created_at', fechaDesde);
     }
-    if (params.fechaHasta) {
-      query = query.lte('created_at', params.fechaHasta);
+    if (fechaHasta) {
+      query = query.lte('created_at', fechaHasta);
     }
 
     const { data, error, count } = await (query.range(from, to) as any);
@@ -460,9 +482,38 @@ export const pedidosService = {
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - months);
     const cutoffIso = cutoff.toISOString();
-    const { data, error } = await supabase.from('pedidos').delete().lt('created_at', cutoffIso).select('id');
-    if (error) throw error;
-    return (data || []).length;
+
+    const response = await supabase
+      .from('pedidos')
+      .delete()
+      .or(`created_at.lt.${cutoffIso},estado.in.(completado,cancelado)`)
+      .select('id');
+
+    return response;
+  },
+
+  async eliminarPedidos(ids: string[]) {
+    if (!ids.length) {
+      return { deletedCount: 0, data: [] };
+    }
+
+    const response = await supabase
+      .from('pedidos')
+      .delete()
+      .in('id', ids)
+      .select('id');
+
+    if (response.error) {
+      console.error('Error eliminando pedidos:', response.error);
+      throw new Error(
+        response.error.code === '42501' || String(response.error.message).toLowerCase().includes('permission')
+          ? 'No tienes permisos DELETE en Supabase o la política RLS impide esta operación.'
+          : `No se pudo eliminar pedidos: ${response.error.message}`
+      );
+    }
+
+    const deletedCount = ((response.data as any[]) || []).length;
+    return { deletedCount, data: response.data };
   },
 
   subscribeToOrders(callback: (pedido: Pedido, eventType: 'INSERT' | 'UPDATE' | 'DELETE') => void) {

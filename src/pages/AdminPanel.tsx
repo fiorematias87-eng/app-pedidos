@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, ImageIcon, Landmark, Loader2, PackageCheck, Sparkles, Truck, UserRound, Wallet, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { pedidosService } from '../services/pedidos.service';
@@ -72,55 +72,7 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'met
   return { ventasHoy, pedidosHoy, ticketPromedio, paymentBreakdown };
 };
 
-  // --- Historial avanzado modal helpers
-  const loadHistory = async (page = 1) => {
-    setHistoryLoading(true);
-    try {
-      const { pedidos, count } = await pedidosService.obtenerHistorialAvanzado({
-        page,
-        limit: historyLimit,
-        search: historyFilters.search || null,
-        fechaDesde: historyFilters.fechaDesde || null,
-        fechaHasta: historyFilters.fechaHasta || null,
-        estado: historyFilters.estado || null,
-      } as any);
-      setHistoryData(pedidos || []);
-      setHistoryCount(count ?? null);
-      setHistoryPage(page);
-    } catch (err) {
-      console.error('Error cargando historial:', err);
-      toast.error('No se pudo cargar historial de pedidos');
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
-
-  const handleChangeHistoryFilter = (changes: Partial<typeof historyFilters>) => {
-    setHistoryFilters((prev) => ({ ...prev, ...(changes as any) }));
-  };
-
-  const handleChangeOrderState = async (orderId: string, nextState: EstadoPedido) => {
-    try {
-      await pedidosService.updatePedido(orderId, { estado: nextState });
-      toast.success('Estado actualizado');
-      void loadHistory(historyPage);
-    } catch (err) {
-      console.error(err);
-      toast.error('No se pudo actualizar estado');
-    }
-  };
-
-  const handleArchiveOld = async () => {
-    if (!confirm('¿Seguro? Esto eliminará pedidos antiguos de la base de datos.')) return;
-    try {
-      const deleted = await pedidosService.archiveOldOrders(6);
-      toast.success(`Se eliminaron ${deleted} pedidos antiguos`);
-      void loadHistory(historyPage);
-    } catch (err) {
-      console.error(err);
-      toast.error('No se pudo limpiar historial');
-    }
-  };
+  
 
 type ProductFormState = {
   nombre: string;
@@ -403,6 +355,7 @@ export default function AdminPanel() {
   const [historyLimit] = useState(20);
   const [historyCount, setHistoryCount] = useState<number | null>(null);
   const [historyData, setHistoryData] = useState<Pedido[]>([]);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedTicketOrder, setSelectedTicketOrder] = useState<Pedido | null>(null);
   const [pulse, setPulse] = useState(false);
@@ -501,6 +454,162 @@ export default function AdminPanel() {
   const refreshOrders = async () => {
     const pedidos = await pedidosService.getPedidosForAdmin();
     setOrders(pedidos);
+  };
+
+  // --- Historial avanzado modal helpers (moved inside component)
+  const loadHistory = async (page = 1, overrideFilters?: Partial<typeof historyFilters>) => {
+    setHistoryLoading(true);
+    try {
+      const pageNum = Math.max(1, Number(page || 1));
+      let from = (pageNum - 1) * historyLimit;
+      const filters = { ...historyFilters, ...(overrideFilters || {}) };
+
+      if (historyCount && typeof historyCount === 'number') {
+        const lastPage = Math.max(1, Math.ceil(historyCount / historyLimit));
+        if (pageNum > lastPage) {
+          page = lastPage;
+          from = (page - 1) * historyLimit;
+        }
+      }
+
+      const fechaDesdeRaw = typeof filters.fechaDesde === 'string' ? filters.fechaDesde.trim() : '';
+      const fechaHastaRaw = typeof filters.fechaHasta === 'string' ? filters.fechaHasta.trim() : '';
+      const fechaDesdeParam = fechaDesdeRaw ? `${fechaDesdeRaw}T00:00:00.000Z` : null;
+      const fechaHastaParam = fechaHastaRaw ? `${fechaHastaRaw}T23:59:59.999Z` : null;
+
+      const searchParam = typeof filters.search === 'string' && filters.search.trim() ? filters.search.trim() : null;
+      const estadoParam = typeof filters.estado === 'string' && filters.estado.trim() && filters.estado.toLowerCase() !== 'todos' ? filters.estado.trim() : null;
+
+      const { pedidos, count } = await pedidosService.obtenerHistorialAvanzado({
+        page: page || pageNum,
+        limit: historyLimit,
+        search: searchParam,
+        fechaDesde: fechaDesdeParam,
+        fechaHasta: fechaHastaParam,
+        estado: estadoParam,
+      } as any);
+
+      setHistoryData(pedidos || []);
+      setHistoryCount(count ?? null);
+      setHistoryPage(page || pageNum);
+      clearSelectedOrders();
+    } catch (err) {
+      console.error('Error cargando historial:', err);
+      toast.error('No se pudo cargar historial de pedidos');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleChangeHistoryFilter = (changes: Partial<typeof historyFilters>, reload = false) => {
+    if (changes.estado === 'completados') {
+      changes = { ...changes, estado: 'completado' };
+    }
+    setHistoryFilters((prev) => {
+      const next = { ...prev, ...(changes as any) };
+      if (reload) {
+        void loadHistory(1, next);
+      }
+      return next;
+    });
+  };
+
+  const visibleOrderIds = historyData.map((order) => order.id).filter(Boolean) as string[];
+  const allOrdersSelected = visibleOrderIds.length > 0 && visibleOrderIds.every((id) => selectedOrderIds.includes(id));
+
+  const toggleSelectAllOrders = () => {
+    if (allOrdersSelected) {
+      setSelectedOrderIds([]);
+    } else {
+      setSelectedOrderIds(visibleOrderIds);
+    }
+  };
+
+  const toggleSelectOrder = (orderId: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    );
+  };
+
+  const clearSelectedOrders = () => setSelectedOrderIds([]);
+
+  const handleDeleteSelectedOrders = async () => {
+    if (!selectedOrderIds.length) return;
+    if (!confirm(`¿Seguro que querés eliminar ${selectedOrderIds.length} pedidos seleccionados?`)) return;
+
+    try {
+      const { deletedCount } = await pedidosService.eliminarPedidos(selectedOrderIds);
+      toast.success(`Se eliminaron ${deletedCount} pedidos`);
+      clearSelectedOrders();
+      await loadHistory(1);
+    } catch (err) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : 'No se pudo eliminar pedidos seleccionados';
+      toast.error(message);
+    }
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    if (!confirm('¿Seguro que querés eliminar este pedido?')) return;
+
+    try {
+      const { deletedCount } = await pedidosService.eliminarPedidos([orderId]);
+      toast.success(`Se eliminó ${deletedCount} pedido`);
+      clearSelectedOrders();
+      await loadHistory(1);
+    } catch (err) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : 'No se pudo eliminar el pedido';
+      toast.error(message);
+    }
+  };
+
+  // Debounce search term changes to auto-refresh history while typing
+  useEffect(() => {
+    const term = historyFilters.search || '';
+    const handler = setTimeout(() => {
+      // trigger search only when typing stops
+      void loadHistory(1);
+    }, 400);
+
+    return () => clearTimeout(handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyFilters.search]);
+
+  const handleChangeOrderState = async (orderId: string, nextState: EstadoPedido) => {
+    try {
+      await pedidosService.updatePedido(orderId, { estado: nextState });
+      toast.success('Estado actualizado');
+      void loadHistory(historyPage);
+    } catch (err) {
+      console.error(err);
+      toast.error('No se pudo actualizar estado');
+    }
+  };
+
+  const handleArchiveOld = async () => {
+    if (!confirm('¿Seguro? Esto eliminará pedidos antiguos de la base de datos o pedidos completados/cancelados.')) return;
+    try {
+      const months = 6;
+      const { data, error } = await pedidosService.archiveOldOrders(months);
+
+      if (error) {
+        console.error('Error borrando pedidos antiguos:', error);
+        if (error.code === '42501' || String(error.message).toLowerCase().includes('permission')) {
+          window.alert('No se pudo limpiar historial: se requieren permisos de DELETE en Supabase o se debe ajustar la política RLS.');
+        } else {
+          toast.error('No se pudo limpiar historial');
+        }
+        return;
+      }
+
+      const deletedCount = (data || []).length;
+      toast.success(`Se eliminaron ${deletedCount} pedidos`);
+      await loadHistory(1);
+    } catch (err) {
+      console.error(err);
+      toast.error('No se pudo limpiar historial');
+    }
   };
 
   useEffect(() => {
@@ -1378,20 +1487,89 @@ export default function AdminPanel() {
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-3 md:grid-cols-3">
-                  <input value={historyFilters.search} onChange={(e) => handleChangeHistoryFilter({ search: e.target.value })} placeholder="Buscar por ID o cliente" className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none" />
-                  <div className="flex gap-2">
-                    <input type="date" value={historyFilters.fechaDesde} onChange={(e) => handleChangeHistoryFilter({ fechaDesde: e.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none" />
-                    <input type="date" value={historyFilters.fechaHasta} onChange={(e) => handleChangeHistoryFilter({ fechaHasta: e.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none" />
+                <div className="mt-4 space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { label: 'Todos', value: '' },
+                      { label: 'Pendiente', value: 'pendiente' },
+                      { label: 'En preparación', value: 'en_preparacion' },
+                      { label: 'En camino', value: 'en_camino' },
+                      { label: 'Completado', value: 'completado' },
+                      { label: 'Cancelado', value: 'cancelado' },
+                    ].map((filter) => (
+                      <button
+                        key={filter.value}
+                        type="button"
+                        onClick={() => handleChangeHistoryFilter({ estado: filter.value }, true)}
+                        className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${historyFilters.estado === filter.value ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                      >
+                        {filter.label}
+                      </button>
+                    ))}
                   </div>
-                  <select value={historyFilters.estado} onChange={(e) => handleChangeHistoryFilter({ estado: e.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none">
-                    <option value="">Todos</option>
-                    <option value="pendiente">Nuevos</option>
-                    <option value="en_preparacion">En Cocina</option>
-                    <option value="en_camino">En Camino</option>
-                    <option value="completado">Completados</option>
-                    <option value="cancelado">Cancelados</option>
-                  </select>
+
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <div className="relative">
+                      <input
+                        value={historyFilters.search}
+                        onChange={(e) => handleChangeHistoryFilter({ search: e.target.value })}
+                        placeholder="Buscar por cliente o dirección"
+                        className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 pr-10 text-sm outline-none"
+                      />
+                      {historyFilters.search ? (
+                        <button
+                          type="button"
+                          onClick={() => handleChangeHistoryFilter({ search: '' })}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-slate-800 px-2 py-1 text-slate-400 hover:bg-slate-700"
+                        >
+                          ✕
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="date"
+                        value={historyFilters.fechaDesde}
+                        onChange={(e) => handleChangeHistoryFilter({ fechaDesde: e.target.value }, true)}
+                        className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none"
+                      />
+                      <input
+                        type="date"
+                        value={historyFilters.fechaHasta}
+                        onChange={(e) => handleChangeHistoryFilter({ fechaHasta: e.target.value }, true)}
+                        className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none"
+                      />
+                    </div>
+
+                    <select
+                      value={historyFilters.estado}
+                      onChange={(e) => handleChangeHistoryFilter({ estado: e.target.value }, true)}
+                      className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none"
+                    >
+                      <option value="">Todos</option>
+                      <option value="pendiente">Pendiente</option>
+                      <option value="en_preparacion">En preparación</option>
+                      <option value="en_camino">En camino</option>
+                      <option value="completado">Completado</option>
+                      <option value="cancelado">Cancelado</option>
+                    </select>
+                  </div>
+
+                  {selectedOrderIds.length > 0 ? (
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950/90 px-4 py-3 text-sm text-slate-200">
+                      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <span>{selectedOrderIds.length} pedidos seleccionados</span>
+                        <button
+                          type="button"
+                          onClick={handleDeleteSelectedOrders}
+                          className="inline-flex items-center rounded-2xl bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500"
+                        >
+                          🗑️ Eliminar seleccionados
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="mt-4">
@@ -1399,6 +1577,14 @@ export default function AdminPanel() {
                     <table className="w-full table-auto text-sm">
                       <thead className="text-xs text-slate-400">
                         <tr>
+                          <th className="w-12 px-3 py-2 text-left">
+                            <input
+                              type="checkbox"
+                              checked={allOrdersSelected}
+                              onChange={toggleSelectAllOrders}
+                              className="h-4 w-4 rounded border-slate-600 bg-slate-950 text-cyan-500"
+                            />
+                          </th>
                           <th className="px-3 py-2 text-left">ID</th>
                           <th className="px-3 py-2 text-left">Fecha</th>
                           <th className="px-3 py-2 text-left">Cliente</th>
@@ -1411,11 +1597,19 @@ export default function AdminPanel() {
                       </thead>
                       <tbody>
                         {historyLoading ? (
-                          <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-400">Cargando...</td></tr>
+                          <tr><td colSpan={9} className="px-3 py-4 text-center text-slate-400">Cargando...</td></tr>
                         ) : historyData.length === 0 ? (
-                          <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-400">Sin resultados</td></tr>
+                          <tr><td colSpan={9} className="px-3 py-4 text-center text-slate-400">Sin resultados</td></tr>
                         ) : historyData.map((h) => (
                           <tr key={h.id} className="border-t border-slate-800">
+                            <td className="px-3 py-2">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(h.id && selectedOrderIds.includes(h.id))}
+                                onChange={() => h.id && toggleSelectOrder(h.id)}
+                                className="h-4 w-4 rounded border-slate-600 bg-slate-950 text-cyan-500"
+                              />
+                            </td>
                             <td className="px-3 py-2 truncate max-w-[120px]">#{h.id?.slice(0,8)}</td>
                             <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR')}</td>
                             <td className="px-3 py-2">{h.cliente_nombre}</td>
@@ -1424,8 +1618,9 @@ export default function AdminPanel() {
                             <td className="px-3 py-2 text-right">{formatCurrency(h.total)}</td>
                             <td className="px-3 py-2">{h.estado}</td>
                             <td className="px-3 py-2">
-                              <div className="flex gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <button type="button" onClick={() => setSelectedTicketOrder(h)} className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200">🖨️ Re-imprimir</button>
+                                <button type="button" onClick={() => h.id && handleDeleteOrder(h.id)} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white hover:bg-rose-500">🗑️</button>
                                 <select value={h.estado} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
                                   <option value="pendiente">Pendiente</option>
                                   <option value="en_preparacion">En preparación</option>
