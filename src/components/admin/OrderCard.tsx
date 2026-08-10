@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Truck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { Pedido, Repartidor } from '../../types/delivery';
 
 type OrderCardProps = {
@@ -78,7 +78,7 @@ export default function OrderCard({
         {/* Dirección */}
         <div className="grid gap-2 text-[10px] text-slate-400">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate">📍 {order.cliente_direccion || 'Retiro'}</span>
+            <span className="truncate">📍 {order.cliente_direccion || 'Retiro'}{order.entre_calles ? ` (Entre Calles: ${order.entre_calles})` : ''}</span>
             <a
               href={`tel:${order.cliente_telefono}`}
               className="truncate text-cyan-300 transition hover:text-cyan-200"
@@ -182,38 +182,58 @@ export default function OrderCard({
         {order.estado === 'en_preparacion' && onAssignDriver ? (
           <div className="space-y-2">
             <div className="space-y-1">
-              <select
-                value={assignDriverSelection[order.id] || ''}
-                onChange={(e) =>
-                  setAssignDriverSelection((prev) => ({
-                    ...prev,
-                    [order.id]: e.target.value,
-                  }))
-                }
-                className="w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-white outline-none focus:border-cyan-500"
-              >
-                <option value="">Asignar repartidor...</option>
-                {repartidores.map((driver) => (
-                  <option key={driver.id} value={driver.id}>
-                    {driver.nombre}
-                  </option>
-                ))}
-              </select>
-              {assignDriverSelection[order.id] ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void onAssignDriver(order, assignDriverSelection[order.id])
-                  }
-                  className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-500"
-                >
-                  <Truck className="h-3.5 w-3.5" />
-                  Enviar al repartidor
-                </button>
+              {repartidores && repartidores.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {repartidores.map((driver) => {
+                    const isAssigned = order.repartidor_id === driver.id;
+                    const stateDot =
+                      driver.estado === 'disponible'
+                        ? 'bg-emerald-400'
+                        : driver.estado === 'ocupado'
+                        ? 'bg-amber-400'
+                        : 'bg-rose-400';
+                    const baseClasses =
+                      'inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition';
+                    const assignedClasses = 'bg-emerald-500 text-white';
+                    const defaultClasses = 'bg-slate-800 text-slate-300 hover:bg-slate-700';
+
+                    return (
+                      <button
+                        key={driver.id}
+                        type="button"
+                        onClick={() => {
+                          setAssignDriverSelection((prev) => ({
+                            ...prev,
+                            [order.id]: driver.id,
+                          }));
+                          void onAssignDriver(order, driver.id);
+                        }}
+                        className={`${baseClasses} ${isAssigned ? assignedClasses : defaultClasses}`}
+                      >
+                        <span className={`inline-block h-2.5 w-2.5 rounded-full ${stateDot} shadow-sm`} />
+                        <span className="truncate max-w-[8rem] text-left">{driver.nombre}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstAvailable = repartidores.find((r) => r.estado === 'disponible') || repartidores[0];
+                      if (firstAvailable) {
+                        setAssignDriverSelection((prev) => ({
+                          ...prev,
+                          [order.id]: firstAvailable.id,
+                        }));
+                        void onAssignDriver(order, firstAvailable.id);
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full bg-yellow-600 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-yellow-500"
+                  >
+                    ⚡ Auto
+                  </button>
+                </div>
               ) : (
-                <p className="text-[10px] text-slate-500">
-                  Seleccioná un repartidor para despachar.
-                </p>
+                <p className="text-[12px] text-slate-500">No hay repartidores disponibles</p>
               )}
             </div>
             {order.origen === 'whatsapp' && onQuickAssign ? (

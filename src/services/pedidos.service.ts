@@ -63,6 +63,7 @@ const PEDIDO_DB_COLUMNS = new Set([
   'cliente_nombre',
   'cliente_telefono',
   'cliente_direccion',
+  'entre_calles',
   'items',
   'subtotal',
   'costo_envio',
@@ -87,7 +88,13 @@ const normalizePedidoPayload = (payload: Partial<Pedido>) => {
     }
 
     if (key === 'estado') {
-      (nextPayload as Partial<Pedido> & { estado?: Pedido['estado'] }).estado = normalizePedidoEstado(value as string | null) as Pedido['estado'];
+        // Map frontend canonical states to DB-allowed enum values
+        const raw = String(value || '').toLowerCase();
+        let dbState = raw;
+        if (raw === 'en_preparacion') dbState = 'en_cocina';
+        if (raw === 'completado') dbState = 'entregado';
+        // leave pendiente, en_camino, cancelado as-is
+        (nextPayload as Partial<Pedido> & { estado?: Pedido['estado'] }).estado = dbState as Pedido['estado'];
       return;
     }
 
@@ -111,18 +118,18 @@ export const pedidosService = {
 
   subscribeToStoreConfig(callback: (config: TiendaConfig) => void) {
     const channel = supabase.channel('store-config-realtime');
-
-    channel.on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'tienda_config', filter: 'id=eq.store' },
-      (payload) => {
-        if (payload.new) {
-          callback(payload.new as TiendaConfig);
-        }
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'tienda_config', filter: 'id=eq.store' }, (payload) => {
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME][store-config-realtime]', payload);
+      if (payload.new) {
+        callback(payload.new as TiendaConfig);
       }
-    );
+    });
 
-    channel.subscribe();
+    channel.subscribe((status) => {
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME][store-config-realtime][status]', status);
+    });
     return channel;
   },
 
@@ -134,30 +141,35 @@ export const pedidosService = {
     const channel = supabase.channel('public:all');
 
     if (handlers.storeConfig) {
-      channel.on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'tienda_config', filter: 'id=eq.store' },
-        (payload) => {
-          if (payload.new) {
-            handlers.storeConfig?.(payload.new as TiendaConfig);
-          }
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'tienda_config', filter: 'id=eq.store' }, (payload) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][public:all][storeConfig]', payload);
+        if (payload.new) {
+          handlers.storeConfig?.(payload.new as TiendaConfig);
         }
-      );
+      });
     }
 
     if (handlers.categories) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, () => {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, (payload) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][public:all][categorias]', payload);
         handlers.categories?.();
       });
     }
 
     if (handlers.products) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, () => {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, (payload) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][public:all][productos]', payload);
         handlers.products?.();
       });
     }
 
-    channel.subscribe();
+    channel.subscribe((status) => {
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME][public:all][status]', status);
+    });
     return channel;
   },
 
@@ -285,9 +297,17 @@ export const pedidosService = {
   },
 
   async updateRepartidor(id: string, updates: Partial<Repartidor>) {
-    const { data, error } = await supabase.from('repartidores').update(updates).eq('id', id).select().single();
-    if (error) throw error;
-    return data as Repartidor;
+    try {
+      const { data, error } = await supabase.from('repartidores').update(updates).eq('id', id).select().single();
+      // eslint-disable-next-line no-console
+      console.log('[API] updateRepartidor', id, updates, { data, error });
+      if (error) throw error;
+      return data as Repartidor;
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('Error en updateRepartidor:', error);
+      throw error;
+    }
   },
 
   async deleteRepartidor(id: string) {
@@ -306,6 +326,48 @@ export const pedidosService = {
 
     const productos = (productosData || []) as Producto[];
     return (pedidosData || []).map((pedido) => normalizePedido(pedido as Partial<Pedido>, productos)) as Pedido[];
+  },
+
+  async obtenerHistorialAvanzado(params: {
+    page?: number;
+    limit?: number;
+    search?: string | null;
+    fechaDesde?: string | null;
+    fechaHasta?: string | null;
+    estado?: string | null;
+  }) {
+    const page = Math.max(1, Number(params.page || 1));
+    const limit = Math.max(1, Number(params.limit || 20));
+    const from = (page - 1) * limit;
+    const to = page * limit - 1;
+
+    let query = supabase.from('pedidos').select('*', { count: 'exact' }).order('created_at', { ascending: false });
+
+    if (params.search) {
+      const s = String(params.search).trim();
+      // search by id or client name
+      query = query.or(`id.ilike.%${s}%,cliente_nombre.ilike.%${s}%`);
+    }
+
+    if (params.estado) {
+      query = query.eq('estado', params.estado);
+    }
+
+    if (params.fechaDesde) {
+      query = query.gte('created_at', params.fechaDesde);
+    }
+    if (params.fechaHasta) {
+      query = query.lte('created_at', params.fechaHasta);
+    }
+
+    const { data, error, count } = await (query.range(from, to) as any);
+    if (error) throw error;
+
+    const productosRes = await supabase.from('productos').select('*');
+    const productos = (productosRes.data || []) as Producto[];
+
+    const pedidos = (data || []).map((p: any) => normalizePedido(p as Partial<Pedido>, productos)) as Pedido[];
+    return { pedidos, count: typeof count === 'number' ? count : null };
   },
 
   /**
@@ -384,47 +446,81 @@ export const pedidosService = {
 
   async updatePedido(id: string, updates: Partial<Pedido>) {
     const normalized = normalizePedidoPayload(updates);
+    // Log request in dev
+    // eslint-disable-next-line no-console
+    console.log('[API] updatePedido', id, normalized);
     const { data, error } = await supabase.from('pedidos').update(normalized).eq('id', id).select().single();
+    // eslint-disable-next-line no-console
+    console.log('[API] updatePedido response', { data, error });
     if (error) throw error;
     return data as Pedido;
   },
 
+  async archiveOldOrders(months = 6) {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - months);
+    const cutoffIso = cutoff.toISOString();
+    const { data, error } = await supabase.from('pedidos').delete().lt('created_at', cutoffIso).select('id');
+    if (error) throw error;
+    return (data || []).length;
+  },
+
   subscribeToOrders(callback: (pedido: Pedido, eventType: 'INSERT' | 'UPDATE' | 'DELETE') => void) {
     const channel = supabase.channel('pedidos_updates');
-
-    channel.on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'pedidos' },
-      (payload) => {
-        const eventType = ((payload as any).eventType || (payload as any).type) as 'INSERT' | 'UPDATE' | 'DELETE';
-        const nextRaw = payload.new ?? payload.old;
-        const next = normalizePedido(nextRaw as Partial<Pedido> | null);
-        if (next) {
-          callback(next, eventType);
-        }
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, (payload) => {
+      // Log payload for debugging in dev
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME][pedidos_updates]', payload);
+      const eventType = ((payload as any).eventType || (payload as any).type) as 'INSERT' | 'UPDATE' | 'DELETE';
+      const nextRaw = payload.new ?? payload.old;
+      const next = normalizePedido(nextRaw as Partial<Pedido> | null);
+      if (next) {
+        callback(next, eventType);
       }
-    );
+    });
 
-    channel.subscribe();
+    // subscribe with status logging
+    channel.subscribe((status) => {
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME][pedidos_updates][status]', status);
+      if (status === 'ERR_CHANNEL' || status === 'CLOSED') {
+        // attempt gentle reconnect after delay
+        setTimeout(() => {
+          try {
+            // re-subscribe the channel to restore realtime flow
+            // note: creating a new channel avoids double-binding handlers
+            const newChannel = supabase.channel('pedidos_updates');
+            newChannel.subscribe();
+            // eslint-disable-next-line no-console
+            console.log('[REALTIME] Attempted to re-subscribe pedidos_updates');
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.error('[REALTIME] Re-subscribe failed', err);
+          }
+        }, 2000);
+      }
+    });
+
     return channel;
   },
 
   subscribeToOrder(orderId: string, callback: (pedido: Pedido) => void) {
     const channel = supabase.channel(`pedido-${orderId}`);
-
-    channel.on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'pedidos', filter: `id=eq.${orderId}` },
-      (payload) => {
-        const nextRaw = payload.new ?? payload.old;
-        const next = normalizePedido(nextRaw as Partial<Pedido> | null);
-        if (next) {
-          callback(next);
-        }
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos', filter: `id=eq.${orderId}` }, (payload) => {
+      // eslint-disable-next-line no-console
+      console.log(`[REALTIME][pedido-${orderId}]`, payload);
+      const nextRaw = payload.new ?? payload.old;
+      const next = normalizePedido(nextRaw as Partial<Pedido> | null);
+      if (next) {
+        callback(next);
       }
-    );
+    });
 
-    channel.subscribe();
+    channel.subscribe((status) => {
+      // eslint-disable-next-line no-console
+      console.log(`[REALTIME][pedido-${orderId}][status]`, status);
+    });
+
     return channel;
   },
 };

@@ -65,6 +65,7 @@ export interface Pedido {
   origen?: 'web' | 'whatsapp' | 'admin' | null;
   repartidor_id?: string | null;
   repartidor_nombre?: string | null;
+  entre_calles?: string | null;
   notas?: string | null;
   metodo_entrega?: 'delivery' | 'retiro' | null;
   metodo_pago?: 'efectivo' | 'transferencia' | null;

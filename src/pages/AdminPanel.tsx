@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { pedidosService } from '../services/pedidos.service';
 import { uploadImage } from '../lib/uploadImage';
 import { supabase } from '../lib/supabase';
+import TicketComanda from '../components/admin/TicketComanda';
 import KanbanOrders from '../components/admin/KanbanOrders';
 import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig } from '../types/delivery';
 
@@ -70,6 +71,56 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'met
 
   return { ventasHoy, pedidosHoy, ticketPromedio, paymentBreakdown };
 };
+
+  // --- Historial avanzado modal helpers
+  const loadHistory = async (page = 1) => {
+    setHistoryLoading(true);
+    try {
+      const { pedidos, count } = await pedidosService.obtenerHistorialAvanzado({
+        page,
+        limit: historyLimit,
+        search: historyFilters.search || null,
+        fechaDesde: historyFilters.fechaDesde || null,
+        fechaHasta: historyFilters.fechaHasta || null,
+        estado: historyFilters.estado || null,
+      } as any);
+      setHistoryData(pedidos || []);
+      setHistoryCount(count ?? null);
+      setHistoryPage(page);
+    } catch (err) {
+      console.error('Error cargando historial:', err);
+      toast.error('No se pudo cargar historial de pedidos');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleChangeHistoryFilter = (changes: Partial<typeof historyFilters>) => {
+    setHistoryFilters((prev) => ({ ...prev, ...(changes as any) }));
+  };
+
+  const handleChangeOrderState = async (orderId: string, nextState: EstadoPedido) => {
+    try {
+      await pedidosService.updatePedido(orderId, { estado: nextState });
+      toast.success('Estado actualizado');
+      void loadHistory(historyPage);
+    } catch (err) {
+      console.error(err);
+      toast.error('No se pudo actualizar estado');
+    }
+  };
+
+  const handleArchiveOld = async () => {
+    if (!confirm('¿Seguro? Esto eliminará pedidos antiguos de la base de datos.')) return;
+    try {
+      const deleted = await pedidosService.archiveOldOrders(6);
+      toast.success(`Se eliminaron ${deleted} pedidos antiguos`);
+      void loadHistory(historyPage);
+    } catch (err) {
+      console.error(err);
+      toast.error('No se pudo limpiar historial');
+    }
+  };
 
 type ProductFormState = {
   nombre: string;
@@ -346,6 +397,14 @@ export default function AdminPanel() {
   const [categories, setCategories] = useState<Categoria[]>([]);
   const [products, setProducts] = useState<Producto[]>([]);
   const [repartidores, setRepartidores] = useState<Repartidor[]>([]);
+  const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [historyFilters, setHistoryFilters] = useState({ search: '', fechaDesde: '', fechaHasta: '', estado: '' });
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLimit] = useState(20);
+  const [historyCount, setHistoryCount] = useState<number | null>(null);
+  const [historyData, setHistoryData] = useState<Pedido[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [selectedTicketOrder, setSelectedTicketOrder] = useState<Pedido | null>(null);
   const [pulse, setPulse] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
@@ -468,35 +527,42 @@ export default function AdminPanel() {
 
     const ordersChannel = supabase
       .channel('pedidos_realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'pedidos' },
-        async () => {
-          await refreshOrders();
-          await loadTodayMetrics();
-          setPulse(true);
-          window.setTimeout(() => setPulse(false), 800);
-        }
-      )
-      .subscribe();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, async (payload) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][pedidos_realtime]', payload);
+        await refreshOrders();
+        await loadTodayMetrics();
+        setPulse(true);
+        window.setTimeout(() => setPulse(false), 800);
+      })
+      .subscribe((status) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][pedidos_realtime][status]', status);
+      });
 
     // Suscripción en tiempo real a repartidores
     const driversChannel = supabase
       .channel('repartidores-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'repartidores' },
-        async () => {
-          const { data: driversData } = await supabase
-            .from('repartidores')
-            .select('*')
-            .order('nombre', { ascending: true });
-          if (driversData) {
-            setRepartidores(driversData as Repartidor[]);
-          }
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'repartidores' }, async (payload) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][repartidores-realtime]', payload);
+        const { data: driversData } = await supabase.from('repartidores').select('*').order('nombre', { ascending: true });
+        if (driversData) {
+          setRepartidores(driversData as Repartidor[]);
         }
-      )
-      .subscribe();
+      })
+      .subscribe((status) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][repartidores-realtime][status]', status);
+      });
+
+    const handleOnline = () => {
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME] navigator online, refreshing orders and metrics');
+      void refreshOrders();
+      void loadTodayMetrics();
+    };
+    window.addEventListener('online', handleOnline);
 
     const publicChannel = pedidosService.subscribeToPublicAll({
       storeConfig: (nextConfig) => {
@@ -514,6 +580,7 @@ export default function AdminPanel() {
       void supabase.removeChannel(ordersChannel);
       void supabase.removeChannel(driversChannel);
       void supabase.removeChannel(publicChannel);
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 
@@ -1197,6 +1264,14 @@ export default function AdminPanel() {
                 <Truck className="h-4 w-4 text-cyan-400" />
                 Repartidores
               </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
+                  className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                >
+                  <span className="text-lg">📜</span>
+                  Gestión de Pedidos
+                </button>
               <div className={`flex items-center gap-2 rounded-full border border-slate-700 px-3 py-2 ${pulse ? 'bg-amber-500/10' : 'bg-slate-900'}`}>
                 <BellRing className="h-4 w-4 text-amber-400" />
                 <span className="text-sm text-slate-300">Actualización en vivo</span>
@@ -1285,6 +1360,115 @@ export default function AdminPanel() {
                       ))}
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {showOrdersModal ? (
+            <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-4">
+              <div className="w-full max-w-6xl rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-white">Gestión e Historial Avanzado de Pedidos</p>
+                    <p className="text-xs text-slate-400">Consultas server-side, filtros y acciones en lote</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setShowOrdersModal(false)} className="rounded-full bg-slate-800 p-2 text-slate-300"><X className="h-4 w-4" /></button>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid gap-3 md:grid-cols-3">
+                  <input value={historyFilters.search} onChange={(e) => handleChangeHistoryFilter({ search: e.target.value })} placeholder="Buscar por ID o cliente" className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none" />
+                  <div className="flex gap-2">
+                    <input type="date" value={historyFilters.fechaDesde} onChange={(e) => handleChangeHistoryFilter({ fechaDesde: e.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none" />
+                    <input type="date" value={historyFilters.fechaHasta} onChange={(e) => handleChangeHistoryFilter({ fechaHasta: e.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none" />
+                  </div>
+                  <select value={historyFilters.estado} onChange={(e) => handleChangeHistoryFilter({ estado: e.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none">
+                    <option value="">Todos</option>
+                    <option value="pendiente">Nuevos</option>
+                    <option value="en_preparacion">En Cocina</option>
+                    <option value="en_camino">En Camino</option>
+                    <option value="completado">Completados</option>
+                    <option value="cancelado">Cancelados</option>
+                  </select>
+                </div>
+
+                <div className="mt-4">
+                  <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80">
+                    <table className="w-full table-auto text-sm">
+                      <thead className="text-xs text-slate-400">
+                        <tr>
+                          <th className="px-3 py-2 text-left">ID</th>
+                          <th className="px-3 py-2 text-left">Fecha</th>
+                          <th className="px-3 py-2 text-left">Cliente</th>
+                          <th className="px-3 py-2 text-left">Dirección</th>
+                          <th className="px-3 py-2 text-left">Productos</th>
+                          <th className="px-3 py-2 text-right">Total</th>
+                          <th className="px-3 py-2 text-left">Estado</th>
+                          <th className="px-3 py-2 text-left">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {historyLoading ? (
+                          <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-400">Cargando...</td></tr>
+                        ) : historyData.length === 0 ? (
+                          <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-400">Sin resultados</td></tr>
+                        ) : historyData.map((h) => (
+                          <tr key={h.id} className="border-t border-slate-800">
+                            <td className="px-3 py-2 truncate max-w-[120px]">#{h.id?.slice(0,8)}</td>
+                            <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR')}</td>
+                            <td className="px-3 py-2">{h.cliente_nombre}</td>
+                            <td className="px-3 py-2">{h.cliente_direccion}{h.entre_calles ? ` — ${h.entre_calles}` : ''}</td>
+                            <td className="px-3 py-2">{h.items?.length || 0}</td>
+                            <td className="px-3 py-2 text-right">{formatCurrency(h.total)}</td>
+                            <td className="px-3 py-2">{h.estado}</td>
+                            <td className="px-3 py-2">
+                              <div className="flex gap-2">
+                                <button type="button" onClick={() => setSelectedTicketOrder(h)} className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200">🖨️ Re-imprimir</button>
+                                <select value={h.estado} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
+                                  <option value="pendiente">Pendiente</option>
+                                  <option value="en_preparacion">En preparación</option>
+                                  <option value="en_camino">En camino</option>
+                                  <option value="completado">Completado</option>
+                                </select>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => { if (historyPage > 1) { void loadHistory(historyPage - 1); } }} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Anterior</button>
+                      <button onClick={() => { void loadHistory(historyPage + 1); }} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Siguiente</button>
+                    </div>
+                    <div className="text-sm text-slate-400">Página {historyPage}{historyCount ? ` de ${Math.max(1, Math.ceil(historyCount / historyLimit))}` : ''}</div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-end gap-2">
+                    <button onClick={() => void loadHistory(1)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Actualizar</button>
+                    <button onClick={() => void handleArchiveOld()} className="rounded-lg bg-rose-600 px-3 py-2 text-sm text-white">🗑️ Limpiar historial antiguo</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {selectedTicketOrder ? (
+            <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4">
+              <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-white">Re-imprimir Ticket</p>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => { window.print(); }} className="rounded-lg bg-cyan-600 px-3 py-2 text-sm text-white">Imprimir</button>
+                    <button onClick={() => setSelectedTicketOrder(null)} className="rounded-full bg-slate-800 p-2 text-slate-300"><X className="h-4 w-4" /></button>
+                  </div>
+                </div>
+                <div className="mt-4 bg-white p-3 text-black print-only">
+                  <TicketComanda order={selectedTicketOrder} config={config} />
                 </div>
               </div>
             </div>

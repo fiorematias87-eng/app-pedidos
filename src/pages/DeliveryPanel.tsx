@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, MapPin, Phone, Smartphone, Truck, MessageCircle, LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { pedidosService } from '../services/pedidos.service';
@@ -25,7 +25,10 @@ export default function DeliveryPanel() {
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [tab, setTab] = useState<'mine' | 'kitchen' | 'peers'>('mine');
   const [isUploadingAsset, setIsUploadingAsset] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [sessionDriver, setSessionDriver] = useState<Repartidor | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const refreshOrders = async () => {
     const pedidos = await pedidosService.getPedidos();
@@ -34,39 +37,57 @@ export default function DeliveryPanel() {
 
   useEffect(() => {
     const load = async () => {
-      const storedToken = localStorage.getItem('delivery_auth_token');
-      if (!storedToken) {
-        window.location.assign('/delivery/login');
-        return;
-      }
+      try {
+        const storedToken = localStorage.getItem('delivery_auth_token');
+        if (!storedToken) {
+          setLoading(false);
+          return;
+        }
 
-      const [drivers, pedidos] = await Promise.all([pedidosService.getRepartidores(), pedidosService.getPedidos()]);
-      setRepartidores(drivers);
-      setOrders(pedidos);
+        const [drivers, pedidos] = await Promise.all([pedidosService.getRepartidores(), pedidosService.getPedidos()]);
+        setRepartidores(drivers || []);
+        setOrders(pedidos || []);
 
-      const persisted = localStorage.getItem('delivery_driver_id');
-      const activeDriver = drivers.find((driver) => driver.id === persisted) || drivers[0] || null;
-      if (activeDriver) {
-        setSelectedDriverId(activeDriver.id);
-        setSessionDriver(activeDriver);
+        const persisted = localStorage.getItem('delivery_driver_id');
+        const activeDriver = (drivers || []).find((driver) => driver.id === persisted) || (drivers && drivers[0]) || null;
+        if (activeDriver) {
+          setSelectedDriverId(activeDriver.id);
+          setSessionDriver(activeDriver);
+        }
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.error('Error cargando datos del DeliveryPanel:', error);
+        toast.error('No se pudieron cargar los datos. Revisá la consola para más detalles.');
+      } finally {
+        setLoading(false);
       }
     };
 
     void load();
 
-    const channel = supabase
-      .channel('pedidos_realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'pedidos' },
-        async () => {
-          await refreshOrders();
-        }
-      )
-      .subscribe();
+    const channel = supabase.channel('pedidos_realtime');
+
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, async (payload) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][pedidos_realtime]', payload);
+        await refreshOrders();
+      })
+      .subscribe((status) => {
+        // eslint-disable-next-line no-console
+        console.log('[REALTIME][pedidos_realtime][status]', status);
+      });
+
+    const handleOnline = () => {
+      // eslint-disable-next-line no-console
+      console.log('[REALTIME] navigator online, refreshing orders');
+      void refreshOrders();
+    };
+    window.addEventListener('online', handleOnline);
 
     return () => {
       void supabase.removeChannel(channel);
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 
@@ -92,8 +113,41 @@ export default function DeliveryPanel() {
     }
   }, [selectedDriverId]);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white">
+        Cargando panel de repartidor...
+      </div>
+    );
+  }
+
+  if (!sessionDriver) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
+        <div className="max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-6 text-center">
+          <h2 className="text-lg font-semibold text-white">Sesión no iniciada</h2>
+          <p className="mt-2 text-sm text-slate-400">Parece que no hay un repartidor logueado. Iniciá sesión para acceder al panel.</p>
+          <div className="mt-4 flex justify-center">
+            <a href="/delivery/login" className="rounded-2xl bg-cyan-600 px-4 py-2 text-sm font-semibold text-white">Ir al Login</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const handleDelivery = async (order: Pedido) => {
-    await pedidosService.updatePedido(order.id, { estado: 'completado' });
+    const original = orders.find((o) => o.id === order.id);
+    const optimistic = { ...(order as Pedido), estado: 'completado', updated_at: new Date().toISOString() };
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? optimistic : o)));
+    try {
+      await pedidosService.updatePedido(order.id, { estado: 'completado' });
+      toast.success('Pedido marcado como completado');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error desconocido';
+      console.error('Error updating pedido:', err);
+      toast.error(`No se pudo actualizar pedido: ${msg}`);
+      if (original) setOrders((prev) => prev.map((o) => (o.id === original.id ? original : o)));
+    }
   };
 
   const handleUploadRepartidorAsset = async (
@@ -115,12 +169,20 @@ export default function DeliveryPanel() {
         return;
       }
 
-      const updatedDriver = await pedidosService.updateRepartidor(selectedDriver.id, {
-        [field]: publicUrl,
-      });
-      setRepartidores((prev) => prev.map((driver) => (driver.id === selectedDriver.id ? updatedDriver : driver)));
-      toast.success('Imagen cargada y perfil actualizado ✅');
+      try {
+        const updatedDriver = await pedidosService.updateRepartidor(selectedDriver.id, {
+          [field]: publicUrl,
+        });
+        setRepartidores((prev) => prev.map((driver) => (driver.id === selectedDriver.id ? updatedDriver : driver)));
+        setSessionDriver((prev) => (prev && prev.id === updatedDriver.id ? updatedDriver : prev));
+        toast.success('Imagen cargada y perfil actualizado ✅');
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('Error al actualizar repartidor en DB:', err);
+        toast.error('No se pudo guardar la información del repartidor. Intentá nuevamente.');
+      }
     } catch (error) {
+      // eslint-disable-next-line no-console
       console.error('Error subiendo activo de repartidor:', error);
       toast.error('Error al subir la imagen del repartidor');
     } finally {
@@ -134,11 +196,18 @@ export default function DeliveryPanel() {
       toast.error('Seleccioná primero un repartidor');
       return;
     }
-
-    await pedidosService.updatePedido(order.id, {
-      repartidor_id: selectedDriverId,
-      estado: 'en_camino',
-    });
+    const original = orders.find((o) => o.id === order.id);
+    const optimistic = { ...(order as Pedido), repartidor_id: selectedDriverId, estado: 'en_camino', updated_at: new Date().toISOString() };
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? optimistic : o)));
+    try {
+      await pedidosService.updatePedido(order.id, { repartidor_id: selectedDriverId, estado: 'en_camino' });
+      toast.success('Pedido tomado');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error desconocido';
+      console.error('Error assigning order:', err);
+      toast.error(`No se pudo asignar pedido: ${msg}`);
+      if (original) setOrders((prev) => prev.map((o) => (o.id === original.id ? original : o)));
+    }
   };
 
   const handleLogout = () => {
@@ -254,107 +323,115 @@ export default function DeliveryPanel() {
           <div className="mt-4">
             {tab === 'mine' ? (
               <div className="space-y-3">
-                {assignedOrders.length ? (
-                  assignedOrders.map((order, idx) => (
-                    <div key={order.id} className="overflow-hidden rounded-3xl border border-slate-700 bg-slate-950/90 shadow-lg transition hover:border-cyan-600 hover:shadow-cyan-500/20">
-                      <div className="border-b border-slate-800 bg-slate-900/80 px-4 py-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-cyan-400">Pedido</p>
-                            <p className="text-sm font-semibold text-white">#{order.id?.slice(0, 8)}</p>
-                          </div>
-                          <span className="rounded-full bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-300">En camino</span>
-                        </div>
-                        <p className="mt-3 text-sm text-slate-300">{order.cliente_nombre}</p>
-                        <p className="mt-1 text-sm font-semibold text-white">{order.cliente_direccion}</p>
-                      </div>
-
-                      <div className="border-b border-slate-800 bg-slate-950/75 px-4 py-4">
-                        <p className="text-xs uppercase tracking-[0.1em] text-slate-500">Productos</p>
-                        <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
-                          {order.items.map((product, itemIndex) => (
-                            <div key={itemIndex} className="min-w-[170px] rounded-3xl border border-slate-800 bg-slate-900 p-3 shadow-sm">
-                              <div className="h-20 w-full overflow-hidden rounded-2xl bg-slate-800">
-                                <img
-                                  src={(product as any).imagen_url || '/placeholder-food.png'}
-                                  alt={product.nombre}
-                                  className="h-full w-full object-cover"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
-                                />
-                              </div>
-                              <div className="mt-3 space-y-2 text-xs text-slate-300">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-semibold text-white">{product.nombre}</span>
-                                  <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{product.cantidad}x</span>
+                  {assignedOrders.length ? (
+                    <>
+                      <div
+                        ref={carouselRef}
+                        onScroll={() => {
+                          const el = carouselRef.current;
+                          if (!el) return;
+                          const center = el.scrollLeft + el.clientWidth / 2;
+                          const children = Array.from(el.children) as HTMLElement[];
+                          let closest = 0;
+                          let minDist = Infinity;
+                          children.forEach((child, i) => {
+                            const rectCenter = child.offsetLeft + child.offsetWidth / 2;
+                            const dist = Math.abs(center - rectCenter);
+                            if (dist < minDist) {
+                              minDist = dist;
+                              closest = i;
+                            }
+                          });
+                          setActiveIndex(closest);
+                        }}
+                        className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-4 scrollbar-none px-4"
+                      >
+                        {assignedOrders.map((order, idx) => (
+                          <div key={order.id} className="w-[85vw] md:w-[400px] flex-shrink-0 snap-center">
+                            <div className="overflow-hidden rounded-3xl border border-slate-700 bg-slate-950/90 shadow-lg h-full">
+                              <div className="px-4 py-3 border-b border-slate-800 bg-slate-900/80">
+                                <div className="flex items-center justify-between">
+                                  <div>
+                                    <p className="text-xs uppercase tracking-[0.2em] text-cyan-400">Pedido</p>
+                                    <p className="text-sm font-semibold text-white">#{order.id?.slice(0, 8)}</p>
+                                  </div>
+                                  <span className="rounded-full bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-300">En camino</span>
                                 </div>
-                                <div className="text-right text-slate-400">{formatCurrency(product.precio * product.cantidad)}</div>
+                                <p className="mt-3 text-sm text-slate-300">{order.cliente_nombre}</p>
+                                <p className="mt-1 text-sm font-semibold text-white">{order.cliente_direccion}{order.entre_calles ? ` (${order.entre_calles})` : ''}</p>
+                              </div>
+
+                              <div className="px-4 py-4 border-b border-slate-800 bg-slate-950/75">
+                                <p className="text-xs uppercase tracking-[0.1em] text-slate-500">Productos</p>
+                                <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+                                  {order.items.map((product, itemIndex) => (
+                                    <div key={itemIndex} className="min-w-[170px] rounded-3xl border border-slate-800 bg-slate-900 p-3 shadow-sm">
+                                      <div className="h-20 w-full overflow-hidden rounded-2xl bg-slate-800">
+                                        <img src={(product as any).imagen_url || '/placeholder-food.png'} alt={product.nombre} className="h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                                      </div>
+                                      <div className="mt-3 space-y-2 text-xs text-slate-300">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-semibold text-white">{product.nombre}</span>
+                                          <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{product.cantidad}x</span>
+                                        </div>
+                                        <div className="text-right text-slate-400">{formatCurrency(product.precio * product.cantidad)}</div>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="px-4 py-4 space-y-3">
+                                <div className={`rounded-3xl px-4 py-3 text-sm ${order.metodo_pago === 'efectivo' ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-100' : 'bg-sky-500/10 border border-sky-500/20 text-sky-100'}`}>
+                                  <p className="font-semibold">{order.metodo_pago === 'efectivo' ? 'Cobro en efectivo' : 'Pago ya realizado'}</p>
+                                  <p className="text-slate-300">Total: {formatCurrency(order.total)}</p>
+                                  {order.metodo_pago === 'efectivo' ? (
+                                    <p className="text-slate-200">Vuelto: {formatCurrency(Math.max(0, Number(order.paga_con || '0') - order.total))}</p>
+                                  ) : (
+                                    <p className="text-slate-200">Transferencia / Mercado Pago</p>
+                                  )}
+                                </div>
+
+                                {order.notas && (
+                                  <div className="rounded-3xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+                                    <p className="font-semibold text-amber-200">Observaciones</p>
+                                    <p className="mt-1 text-slate-100">{order.notas}</p>
+                                  </div>
+                                )}
+
+                                <div className="grid gap-2">
+                                  <a href={getMapsUrl(`${order.cliente_direccion} ${order.entre_calles || ''}`)} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-semibold text-white transition hover:border-cyan-500 hover:bg-slate-700">
+                                    <MapPin className="h-4 w-4 text-cyan-400" /> GPS
+                                  </a>
+                                  {order.cliente_telefono && (
+                                    <a href={getWhatsAppUrl(order.cliente_telefono)} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500">
+                                      <MessageCircle className="h-4 w-4" /> WhatsApp
+                                    </a>
+                                  )}
+                                  {order.cliente_telefono && (
+                                    <a href={`tel:${order.cliente_telefono}`} className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700">
+                                      <Phone className="h-4 w-4 text-slate-300" /> Llamar
+                                    </a>
+                                  )}
+                                  <button type="button" onClick={() => void handleDelivery(order)} className="inline-flex items-center justify-center rounded-2xl bg-cyan-600 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-500">
+                                    ✅ Marcar Completado
+                                  </button>
+                                </div>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3 px-4 py-4">
-                        <div className={`rounded-3xl px-4 py-3 text-sm ${order.metodo_pago === 'efectivo' ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-100' : 'bg-sky-500/10 border border-sky-500/20 text-sky-100'}`}>
-                          <p className="font-semibold">{order.metodo_pago === 'efectivo' ? 'Cobro en efectivo' : 'Pago ya realizado'}</p>
-                          <p className="text-slate-300">Total: {formatCurrency(order.total)}</p>
-                          {order.metodo_pago === 'efectivo' ? (
-                            <p className="text-slate-200">Vuelto: {formatCurrency(Math.max(0, Number(order.paga_con || '0') - order.total))}</p>
-                          ) : (
-                            <p className="text-slate-200">Transferencia / Mercado Pago</p>
-                          )}
-                        </div>
-
-                        {order.notas ? (
-                          <div className="rounded-3xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-                            <p className="font-semibold text-amber-200">Observaciones</p>
-                            <p className="mt-1 text-slate-100">{order.notas}</p>
                           </div>
-                        ) : null}
+                        ))}
+                    </div>
 
-                        <div className="grid gap-2">
-                          <a
-                            href={getMapsUrl(order.cliente_direccion)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-semibold text-white transition hover:border-cyan-500 hover:bg-slate-700"
-                          >
-                            <MapPin className="h-4 w-4 text-cyan-400" />
-                            GPS
-                          </a>
-                          {order.cliente_telefono ? (
-                            <a
-                              href={getWhatsAppUrl(order.cliente_telefono)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500"
-                            >
-                              <MessageCircle className="h-4 w-4" />
-                              WhatsApp
-                            </a>
-                          ) : null}
-                          {order.cliente_telefono ? (
-                            <a
-                              href={`tel:${order.cliente_telefono}`}
-                              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700"
-                            >
-                              <Phone className="h-4 w-4 text-slate-300" />
-                              Llamar
-                            </a>
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={() => { void handleDelivery(order); }}
-                            className="inline-flex items-center justify-center rounded-2xl bg-cyan-600 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-500"
-                          >
-                            ✅ Marcar Completado
-                          </button>
-                        </div>
+                    <div className="mt-2 flex items-center justify-center gap-3">
+                      <div className="text-xs text-slate-400">Pedido {Math.min(activeIndex + 1, assignedOrders.length)} de {assignedOrders.length}</div>
+                      <div className="flex items-center gap-2">
+                        {assignedOrders.map((_, i) => (
+                          <span key={i} className={`h-2 w-2 rounded-full ${i === activeIndex ? 'bg-cyan-400' : 'bg-slate-700'}`} />
+                        ))}
                       </div>
                     </div>
-                  ))
+                  </>
                 ) : (
                   <div className="rounded-3xl border-2 border-dashed border-slate-700 bg-slate-950/70 p-8 text-center">
                     <Truck className="mx-auto h-12 w-12 text-slate-600 mb-3" />
@@ -372,7 +449,7 @@ export default function DeliveryPanel() {
                         <div className="min-w-0">
                           <p className="text-[11px] uppercase tracking-[0.25em] text-cyan-400">#{order.id?.slice(0, 8)}</p>
                           <p className="mt-1 text-sm font-semibold text-white">{order.cliente_nombre}</p>
-                          <p className="text-xs text-slate-400">{order.cliente_direccion || 'Retiro'}</p>
+                          <p className="text-xs text-slate-400">{order.cliente_direccion || 'Retiro'}{order.entre_calles ? ` — ${order.entre_calles}` : ''}</p>
                         </div>
                         <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold text-orange-300">Cocina</span>
                       </div>

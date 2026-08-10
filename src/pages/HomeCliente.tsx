@@ -28,6 +28,7 @@ type CheckoutCustomerData = {
   telefono: string;
   direccion: string;
   notas: string;
+  entre_calles: string;
 };
 
 const getStoredCheckoutCustomerData = (): CheckoutCustomerData => {
@@ -45,10 +46,11 @@ const getStoredCheckoutCustomerData = (): CheckoutCustomerData => {
       telefono: parsed.telefono || '',
       direccion: parsed.direccion || '',
       notas: parsed.notas || '',
+      entre_calles: parsed.entre_calles || '',
     };
   } catch (error) {
     console.error('Error al parsear datos de localStorage', error);
-    return { nombre: '', telefono: '', direccion: '', notas: '' };
+    return { nombre: '', telefono: '', direccion: '', notas: '', entre_calles: '' };
   }
 };
 
@@ -62,6 +64,7 @@ export default function HomeCliente() {
   const [telefono, setTelefono] = useState(initialCheckoutData.telefono);
   const [direccion, setDireccion] = useState(initialCheckoutData.direccion);
   const [notas, setNotas] = useState(initialCheckoutData.notas);
+  const [entreCalles, setEntreCalles] = useState(initialCheckoutData.entre_calles || '');
   const [status, setStatus] = useState<string | null>(null);
   const [config, setConfig] = useState<TiendaConfig | null>(null);
 
@@ -105,7 +108,7 @@ export default function HomeCliente() {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(
         'datos_cliente_checkout',
-        JSON.stringify({ nombre: cliente, telefono, direccion, notas })
+        JSON.stringify({ nombre: cliente, telefono, direccion, notas, entre_calles: entreCalles })
       );
     }
   }, [cliente, telefono, direccion, notas]);
@@ -209,6 +212,7 @@ export default function HomeCliente() {
     telefono: string;
     direccion: string;
     notas: string;
+    entre_calles?: string;
     cart: CartItem[];
     subtotal: number;
     envio: number;
@@ -225,7 +229,7 @@ export default function HomeCliente() {
     const detalle = params.cart
       .map((item) => `• ${item.cantidad}x ${item.nombre} ($${item.precio * item.cantidad})`)
       .join('\n');
-    const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}\nEntrega: ${tipoEntrega}\nPago: ${pagoLabel}\n\nNotas: ${params.notas || 'N/A'}`;
+    const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoLabel}\n\nNotas: ${params.notas || 'N/A'}`;
     const waUrl = `https://api.whatsapp.com/send?phone=${params.whatsappNumber}&text=${encodeURIComponent(mensaje)}`;
 
     return {
@@ -234,6 +238,7 @@ export default function HomeCliente() {
         cliente_nombre: nombreCliente,
         cliente_telefono: telefonoCliente,
         cliente_direccion: direccionCliente,
+        entre_calles: params.entre_calles || null,
         items: params.cart,
         subtotal: params.subtotal,
         costo_envio: params.envio,
@@ -282,6 +287,7 @@ export default function HomeCliente() {
         cliente,
         telefono,
         direccion,
+        entre_calles: entreCalles,
         notas,
         cart,
         subtotal,
@@ -530,6 +536,14 @@ export default function HomeCliente() {
                             <input value={telefono} onChange={(e) => setTelefono(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Teléfono" />
                           </div>
                           {deliveryMethod === 'delivery' ? <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Dirección de entrega" /> : null}
+                          {deliveryMethod === 'delivery' ? (
+                            <input
+                              value={entreCalles}
+                              onChange={(e) => setEntreCalles(e.target.value)}
+                              className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none"
+                              placeholder="Entre calles / Referencia (Ej: Entre San Martín y Belgrano)"
+                            />
+                          ) : null}
                           <textarea value={notas} onChange={(e) => setNotas(e.target.value)} className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Notas del pedido" rows={4} />
 
                           {paymentMethod === 'transferencia' ? (
