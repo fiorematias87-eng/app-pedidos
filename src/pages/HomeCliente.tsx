@@ -145,12 +145,17 @@ export default function HomeCliente() {
       return;
     }
 
+    let telefonoBusqueda = telefono.trim().replace(/\D/g, '');
+    if (telefonoBusqueda.length === 10 && !telefonoBusqueda.startsWith('54')) {
+      telefonoBusqueda = '549' + telefonoBusqueda;
+    }
+
     let isCurrent = true;
     const loadCustomerPoints = async () => {
       const { data, error } = await supabase
         .from('puntos_clientes')
         .select('puntos')
-        .eq('telefono', telefono.trim())
+        .eq('telefono', telefonoBusqueda)
         .maybeSingle();
 
       if (!isCurrent) return;
