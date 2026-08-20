@@ -29,6 +29,8 @@ const formatCurrency = (value: number) =>
 export default function PedidoTrackingPage() {
   const { id } = useParams();
   const [pedido, setPedido] = useState<Pedido | null>(null);
+  const [deliveryCountdown, setDeliveryCountdown] = useState(300);
+  const [isSecuringInBag, setIsSecuringInBag] = useState(true);
 
   useEffect(() => {
     if (!id) return;
@@ -52,10 +54,61 @@ export default function PedidoTrackingPage() {
     };
   }, [id]);
 
+  const formatCountdown = (seconds: number) => {
+    const total = Math.max(0, seconds);
+    const minutes = String(Math.floor(total / 60)).padStart(2, '0');
+    const secs = String(total % 60).padStart(2, '0');
+    return `${minutes}:${secs}`;
+  };
+
+  useEffect(() => {
+    if (!pedido) return;
+
+    const driverName = pedido.repartidor_nombre || (pedido as any)?.repartidorNombre;
+    const orderState = String(pedido.estado).toLowerCase();
+    const isPackingState = ['asignado', 'en_preparacion'].includes(orderState);
+    const isInTransit = orderState === 'en_camino';
+
+    if (isInTransit) {
+      setDeliveryCountdown(0);
+      setIsSecuringInBag(false);
+      return;
+    }
+
+    if (!isPackingState || !driverName) {
+      setDeliveryCountdown(300);
+      setIsSecuringInBag(true);
+      return;
+    }
+
+    setDeliveryCountdown(300);
+    setIsSecuringInBag(true);
+
+    const timer = window.setInterval(() => {
+      setDeliveryCountdown((current) => {
+        if (current <= 1) {
+          window.clearInterval(timer);
+          setIsSecuringInBag(false);
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [pedido?.estado, pedido?.repartidor_nombre, (pedido as any)?.repartidorNombre]);
+
   const currentStep = useMemo(() => {
     if (!pedido) return 0;
     return statusOrder[pedido.estado] ?? 0;
   }, [pedido]);
+
+  const assignedDriverName = pedido?.repartidor_nombre || (pedido as any)?.repartidorNombre || null;
+  const driverDisplayName = assignedDriverName || 'nuestro repartidor';
+  const orderState = String(pedido?.estado ?? '').toLowerCase();
+  const isPackingState = ['asignado', 'en_preparacion'].includes(orderState);
+  const isInTransit = orderState === 'en_camino';
+  const showDeliveryCard = Boolean(pedido && assignedDriverName && (isPackingState || isInTransit));
 
   if (!pedido) {
     return (
@@ -116,6 +169,48 @@ export default function PedidoTrackingPage() {
             </div>
           </div>
         </div>
+
+        {showDeliveryCard ? (
+          <div className="mt-4 rounded-2xl border border-gray-100 bg-white p-5 text-gray-900 shadow-xl">
+            <div className="mb-5 flex items-center gap-3" aria-hidden="true">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-blue-100">
+                <div className={`h-full rounded-full bg-blue-500 transition-all duration-700 ${isInTransit ? 'w-full' : 'w-2/3 animate-pulse'}`} />
+              </div>
+              <span className="h-2 w-2 animate-pulse rounded-full bg-blue-500" />
+            </div>
+            {isInTransit ? (
+              <>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600">Entrega en curso</p>
+                <h2 className="mt-3 text-2xl font-semibold text-gray-900">¡En camino!</h2>
+                <p className="mt-2 text-sm leading-6 text-gray-600">
+                  <strong className="font-bold text-gray-900">{driverDisplayName}</strong> ya está acercándose a tu dirección. Tu pedido llegará pronto.
+                </p>
+              </>
+            ) : isSecuringInBag ? (
+              <>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600">Preparando tu entrega</p>
+                <h2 className="mt-3 text-xl font-semibold text-gray-900">¡Buenas noticias!</h2>
+                <p className="mt-2 text-sm leading-6 text-gray-600">
+                  <strong className="font-bold text-gray-900">{driverDisplayName}</strong> ya tiene tu pedido en sus manos. Está asegurándolo en su mochila térmica para que te llegue perfecto y calentito.
+                </p>
+                <div className="mt-5 flex items-center justify-between gap-4 rounded-xl bg-gray-50 px-4 py-3">
+                  <span className="text-sm font-medium text-gray-600">Sale en</span>
+                  <span className="font-mono text-3xl font-semibold tabular-nums text-gray-800 animate-pulse">
+                    {formatCountdown(deliveryCountdown)}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600">Entrega preparada</p>
+                <h2 className="mt-3 text-xl font-semibold text-gray-900">Tu pedido está listo</h2>
+                <p className="mt-2 text-sm leading-6 text-gray-600">
+                  <strong className="font-bold text-gray-900">{driverDisplayName}</strong> está por salir con tu pedido.
+                </p>
+              </>
+            )}
+          </div>
+        ) : null}
 
         <div className="mt-4 rounded-[24px] border border-slate-800 bg-slate-900/70 p-4">
           <p className="text-sm font-semibold text-white">Productos</p>

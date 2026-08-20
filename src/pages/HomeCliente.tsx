@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Banknote, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, User, X } from 'lucide-react';
+import { ArrowRight, Banknote, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -18,10 +18,20 @@ type CartItem = {
   nombre: string;
   precio: number;
   cantidad: number;
+  esPremio?: boolean;
 };
 
 type DeliveryMethod = 'delivery' | 'retiro';
 type PaymentMethod = 'efectivo' | 'transferencia';
+
+const limpiarTelefono = (tel: string) => {
+  let limpio = tel.replace(/\D/g, '');
+  if (!limpio.startsWith('54')) {
+    if (limpio.startsWith('15')) limpio = limpio.substring(2);
+    limpio = '549' + limpio;
+  }
+  return limpio;
+};
 
 type CheckoutCustomerData = {
   nombre: string;
@@ -33,12 +43,12 @@ type CheckoutCustomerData = {
 
 const getStoredCheckoutCustomerData = (): CheckoutCustomerData => {
   if (typeof window === 'undefined') {
-    return { nombre: '', telefono: '', direccion: '', notas: '' };
+    return { nombre: '', telefono: '', direccion: '', notas: '', entre_calles: '' };
   }
 
   try {
     const saved = window.localStorage.getItem('datos_cliente_checkout');
-    if (!saved) return { nombre: '', telefono: '', direccion: '', notas: '' };
+    if (!saved) return { nombre: '', telefono: '', direccion: '', notas: '', entre_calles: '' };
 
     const parsed = JSON.parse(saved) as Partial<CheckoutCustomerData>;
     return {
@@ -84,6 +94,12 @@ export default function HomeCliente() {
       titular_cuit: raw.titular_cuit || '',
       alias: raw.alias || '',
       cbu_cvu: raw.cbu_cvu || raw.cbu || '',
+      abierto: raw.abierto ?? true,
+      hora_apertura: raw.hora_apertura || '19:30',
+      hora_cierre: raw.hora_cierre || '23:00',
+      puntos_juego_activo: raw.puntos_juego_activo ?? false,
+      puntos_requeridos: Number(raw.puntos_requeridos) || 100,
+      puntos_premio_producto_id: raw.puntos_premio_producto_id || null,
     } as TiendaConfig;
   }
   const [categories, setCategories] = useState<Categoria[]>([]);
@@ -93,6 +109,12 @@ export default function HomeCliente() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [misPuntos, setMisPuntos] = useState(0);
+  const [premioAgregado, setPremioAgregado] = useState(false);
+  const isStoreClosed = config?.abierto === false;
+  const puntosRequeridos = Number(config?.puntos_requeridos || 0);
+  const productoPremio = products.find((product) => product.id === config?.puntos_premio_producto_id) || null;
+  const clubActivo = config?.puntos_juego_activo === true && Boolean(productoPremio) && puntosRequeridos > 0;
 
   useEffect(() => {
     const savedData = getStoredCheckoutCustomerData();
@@ -114,9 +136,42 @@ export default function HomeCliente() {
   }, [cliente, telefono, direccion, notas]);
 
   useEffect(() => {
+    const phone = telefono.trim();
+    setPremioAgregado(false);
+    setCart((prev) => prev.filter((item) => !item.esPremio));
+    if (!phone) {
+      setMisPuntos(0);
+      setPremioAgregado(false);
+      return;
+    }
+
+    let isCurrent = true;
+    const loadCustomerPoints = async () => {
+      const { data, error } = await supabase
+        .from('puntos_clientes')
+        .select('puntos')
+        .eq('telefono', telefono.trim())
+        .maybeSingle();
+
+      if (!isCurrent) return;
+      if (error) {
+        console.error('Error leyendo puntos del cliente:', error);
+        setMisPuntos(0);
+        return;
+      }
+      setMisPuntos(data ? Number(data.puntos || 0) : 0);
+    };
+
+    void loadCustomerPoints();
+    return () => {
+      isCurrent = false;
+    };
+  }, [telefono]);
+
+  useEffect(() => {
     const loadAllData = async () => {
       const [resConfig, resCats, resProds] = await Promise.all([
-        supabase.from('tienda_config').select('*').eq('id', 'store').maybeSingle(),
+        supabase.from('tienda_config').select('id,nombre,descripcion,subtitulo,direccion,telefono,logo_url,portada_url,banco,titular_nombre,titular_cuit,alias,cbu_cvu,abierto,hora_apertura,hora_cierre,puntos_juego_activo,puntos_requeridos,puntos_premio_producto_id').eq('id', 'store').maybeSingle(),
         supabase.from('categorias').select('*').order('orden', { ascending: true }),
         supabase.from('productos').select('*').order('created_at', { ascending: false }),
       ]);
@@ -152,6 +207,24 @@ export default function HomeCliente() {
     };
   }, []);
 
+  useEffect(() => {
+    const telefonoActual = telefono.trim();
+    if (!telefonoActual) return;
+
+    const channel = supabase.channel('public:all-puntos-clientes');
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'puntos_clientes', filter: `telefono=eq.${telefonoActual}` }, (payload) => {
+      const puntosActualizados = (payload.new as { puntos?: unknown } | null)?.puntos;
+      if (puntosActualizados !== undefined) {
+        setMisPuntos(Number(puntosActualizados));
+      }
+    });
+    void channel.subscribe();
+
+    return () => {
+      void channel.unsubscribe();
+    };
+  }, [telefono]);
+
   const filteredProducts = useMemo(() => {
     const normalized = search.toLowerCase().trim();
     return products.filter((producto) => {
@@ -162,12 +235,26 @@ export default function HomeCliente() {
   }, [products, search, selectedCategory]);
 
   const addToCart = (producto: Producto) => {
+    if (isStoreClosed) {
+      toast.error('El local está cerrado en este momento.');
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.id === producto.id);
-      if (existing) return prev.map((item) => (item.id === producto.id ? { ...item, cantidad: item.cantidad + 1 } : item));
+      const existing = prev.find((item) => item.id === producto.id && !item.esPremio);
+      if (existing) return prev.map((item) => (item.id === producto.id && !item.esPremio ? { ...item, cantidad: item.cantidad + 1 } : item));
       return [...prev, { id: producto.id, nombre: producto.nombre, precio: producto.precio, cantidad: 1 }];
     });
     toast.success('Producto agregado al carrito 🛒');
+  };
+
+  const agregarPremioGratis = () => {
+    if (!clubActivo || !productoPremio || premioAgregado || misPuntos < puntosRequeridos) return;
+
+    setCart((prev) => [...prev, { id: productoPremio.id, nombre: productoPremio.nombre, precio: 0, cantidad: 1, esPremio: true }]);
+    setMisPuntos((prev) => prev - puntosRequeridos);
+    setPremioAgregado(true);
+    toast.success(`Premio agregado: ${productoPremio.nombre} 🎁`);
   };
 
   const updateQuantity = (id: string, delta: number) => {
@@ -222,15 +309,16 @@ export default function HomeCliente() {
     whatsappNumber: string;
   }) => {
     const nombreCliente = params.cliente.trim() || 'Cliente General';
-    const telefonoCliente = params.telefono.trim() || '';
+    const telefonoIngresado = params.telefono.trim();
+    const telefonoCliente = telefonoIngresado ? limpiarTelefono(telefonoIngresado) : '';
     const direccionCliente = params.direccion.trim() || 'Retira en local';
     const pagoLabel = params.paymentMethod === 'efectivo' ? 'Efectivo' : 'Transferencia';
     const tipoEntrega = params.deliveryMethod === 'delivery' ? 'Delivery' : 'Retiro';
     const detalle = params.cart
+      .filter((item) => !item.esPremio)
       .map((item) => `• ${item.cantidad}x ${item.nombre} ($${item.precio * item.cantidad})`)
       .join('\n');
-    const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoLabel}\n\nNotas: ${params.notas || 'N/A'}`;
-    const waUrl = `https://api.whatsapp.com/send?phone=${params.whatsappNumber}&text=${encodeURIComponent(mensaje)}`;
+    const premio = params.cart.find((item) => item.esPremio);
 
     return {
       pedidoData: {
@@ -245,19 +333,28 @@ export default function HomeCliente() {
         total: Number(params.total) || 0,
         metodo_pago: params.paymentMethod,
         paga_con: pagoLabel,
-        estado: 'pendiente',
-        origen: 'whatsapp',
+        estado: 'pendiente' as const,
+        origen: 'whatsapp' as const,
         repartidor_id: null,
         repartidor_nombre: null,
         notas: params.notas || null,
         created_at: new Date().toISOString(),
       },
-      waUrl,
+      buildWaUrl: (pedidoId: string) => {
+        const premioDetalle = premio
+          ? `\n🎁 ¡PREMIO CANJEADO! 1x ${premio.nombre} ($0)`
+          : '';
+        const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}${premioDetalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoLabel}\n\nNotas: ${params.notas || 'N/A'}\n\n📍 Sigue la preparación y el mapa de tu repartidor en tiempo real aquí:\n${window.location.origin}/pedido/${pedidoId}`;
+        return `https://api.whatsapp.com/send?phone=${params.whatsappNumber}&text=${encodeURIComponent(mensaje)}`;
+      },
     };
   };
 
   const handleEnviarWhatsApp = async () => {
-    if (submitting) return;
+    if (submitting || isStoreClosed) {
+      if (isStoreClosed) toast.error('El local está cerrado en este momento.');
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -283,7 +380,7 @@ export default function HomeCliente() {
         return;
       }
 
-      const { pedidoData, waUrl } = buildOrderData({
+      const { pedidoData, buildWaUrl } = buildOrderData({
         cliente,
         telefono,
         direccion,
@@ -298,24 +395,20 @@ export default function HomeCliente() {
         whatsappNumber: num,
       });
 
-      let shouldOpenWhatsApp = false;
-
       try {
         const created = await pedidosService.createPedido(pedidoData);
         toast.success(`Pedido guardado #${created.id?.slice(0, 8) || 'OK'}`);
-        shouldOpenWhatsApp = true;
+        const pedidoId = created.id;
+        if (!pedidoId) {
+          throw new Error('El pedido se guardó sin un ID válido.');
+        }
+        setCart([]);
+        setPremioAgregado(false);
+        setIsCartOpen(false);
+        window.open(buildWaUrl(pedidoId), '_blank');
       } catch (insertError) {
         console.error('Excepción al guardar el pedido en Supabase:', insertError);
         toast.error('No se pudo guardar el pedido. Intenta nuevamente.');
-        shouldOpenWhatsApp = true;
-      }
-
-      // **PASO 3: Limpiar carrito tras intentar guardar**
-      setCart([]);
-      setIsCartOpen(false);
-
-      if (shouldOpenWhatsApp && waUrl) {
-        window.open(waUrl, '_blank');
       }
     } catch (error) {
       console.error('Error al procesar checkout:', error);
@@ -364,6 +457,15 @@ export default function HomeCliente() {
 
                 {status ? <div className="rounded-2xl border border-cyan-900/70 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-200">{status}</div> : null}
 
+                {clubActivo ? (
+                  <div className="rounded-[28px] border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-slate-900 to-cyan-500/10 p-5 shadow-lg shadow-amber-950/20">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-300">Club de Premios</p>
+                    <p className="mt-2 text-base font-semibold leading-7 text-white">
+                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-amber-300">{misPuntos}</span> puntos! Canjeá <span className="text-amber-300">{puntosRequeridos}</span> puntos por un <span className="text-cyan-300">{productoPremio?.nombre}</span> Gratis
+                    </p>
+                  </div>
+                ) : null}
+
                 <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-4 shadow-sm shadow-slate-950/10">
                   <label className="flex items-center gap-3 rounded-full border border-slate-700 bg-[#030712] px-4 py-3">
                     <Search className="h-5 w-5 text-slate-400" />
@@ -411,7 +513,7 @@ export default function HomeCliente() {
                           </div>
                           <div className="mt-3 flex items-center justify-between gap-3">
                             <span className="rounded-full bg-slate-800 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-400">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
-                            <button onClick={() => addToCart(producto)} className="ml-auto flex h-12 w-12 items-center justify-center rounded-3xl bg-amber-400 text-2xl font-semibold text-slate-950 transition hover:bg-amber-300 sm:h-14 sm:w-14">
+                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="ml-auto flex h-12 w-12 items-center justify-center rounded-3xl bg-amber-400 text-2xl font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:h-14 sm:w-14">
                               +
                             </button>
                           </div>
@@ -446,12 +548,17 @@ export default function HomeCliente() {
                   </div>
 
                   <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-5 shadow-sm shadow-slate-950/10">
+                    {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
+                      <button type="button" onClick={agregarPremioGratis} className="mb-4 w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300">
+                        [ Agregar Premio Gratis al Pedido ]
+                      </button>
+                    ) : null}
                     <div className="space-y-3">
                       <div className="flex items-center justify-between text-sm text-slate-400"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
                       <div className="flex items-center justify-between text-sm text-slate-400"><span>Envío</span><span>{formatCurrency(envio)}</span></div>
                       <div className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                     </div>
-                    <button onClick={() => setIsCartOpen(true)} className="mt-4 w-full rounded-3xl bg-amber-400 px-4 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-amber-500/20">Ver checkout</button>
+                    <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mt-4 w-full rounded-3xl bg-amber-400 px-4 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-amber-500/20 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:shadow-none">Ver checkout</button>
                   </div>
                 </div>
               </aside>
@@ -460,7 +567,7 @@ export default function HomeCliente() {
 
           {cart.length > 0 ? (
             <div className="fixed bottom-16 left-0 right-0 z-30 px-4 pb-2 sm:px-6">
-              <button onClick={() => setIsCartOpen(true)} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-cyan-500/30 bg-[#0f172a]/95 px-4 py-3 text-sm text-slate-100 shadow-[0_0_0_1px_rgba(56,189,248,0.12)] backdrop-blur">
+              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-cyan-500/30 bg-[#0f172a]/95 px-4 py-3 text-sm text-slate-100 shadow-[0_0_0_1px_rgba(56,189,248,0.12)] backdrop-blur disabled:cursor-not-allowed disabled:opacity-60">
                 <span>🛒 {cart.reduce((sum, item) => sum + item.cantidad, 0)} items</span>
                 <span>Total: {formatCurrency(total)}</span>
                 <span className="font-semibold text-cyan-300">👉 Ver mi pedido</span>
@@ -470,11 +577,10 @@ export default function HomeCliente() {
           <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-800 bg-[#050816]/95 backdrop-blur">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
               <button className="flex flex-1 flex-col items-center gap-1 text-sm text-cyan-400"><Home className="h-5 w-5" />Menú</button>
-              <button onClick={() => setIsCartOpen(true)} className="flex flex-1 flex-col items-center gap-1 text-sm text-slate-300">
+              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="flex flex-1 flex-col items-center gap-1 text-sm text-slate-300 disabled:cursor-not-allowed disabled:opacity-50">
                 <ShoppingBag className="h-5 w-5" />Carrito
                 {cart.length ? <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-slate-950">{cart.reduce((sum, item) => sum + item.cantidad, 0)}</span> : null}
               </button>
-              <button className="flex flex-1 flex-col items-center gap-1 text-sm text-slate-300"><User className="h-5 w-5" />Ingresar</button>
             </div>
           </div>
 
@@ -510,6 +616,12 @@ export default function HomeCliente() {
                             </div>
                           ))}
                         </div>
+
+                        {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
+                          <button type="button" onClick={agregarPremioGratis} className="w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300">
+                            [ Agregar Premio Gratis al Pedido ]
+                          </button>
+                        ) : null}
 
                         <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
                           <div className="grid gap-3 sm:grid-cols-2">
@@ -565,8 +677,8 @@ export default function HomeCliente() {
                             <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                           </div>
 
-                          <button type="button" disabled={submitting} onClick={() => void handleEnviarWhatsApp()} className="w-full rounded-3xl bg-amber-400 px-5 py-4 text-base font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-70">
-                            {submitting ? 'Procesando...' : 'Enviar pedido por WhatsApp 📲'}
+                          <button type="button" disabled={submitting || isStoreClosed} onClick={() => void handleEnviarWhatsApp()} className="w-full rounded-3xl bg-amber-400 px-5 py-4 text-base font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-70">
+                            {submitting ? 'Procesando...' : isStoreClosed ? 'Local cerrado' : 'Enviar pedido por WhatsApp 📲'}
                           </button>
                         </form>
                       </div>
@@ -576,6 +688,25 @@ export default function HomeCliente() {
                       </div>
                     )}
                   </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {isStoreClosed ? (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="store-closed-title">
+              <div className="w-full max-w-md overflow-hidden rounded-[32px] border border-white/10 bg-white text-slate-900 shadow-2xl shadow-cyan-950/40">
+                <div className="relative flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-cyan-500 via-blue-600 to-slate-900">
+                  <div className="absolute -right-8 -top-12 h-36 w-36 rounded-full border-[18px] border-white/10" />
+                  <div className="absolute -bottom-16 -left-8 h-36 w-36 rounded-full border-[18px] border-white/10" />
+                  <span className="relative text-5xl" aria-hidden="true">🌙</span>
+                </div>
+                <div className="p-6 text-center sm:p-8">
+                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-cyan-600">Cocina en pausa</p>
+                  <h2 id="store-closed-title" className="mt-3 text-2xl font-bold text-slate-900">¡Hola!</h2>
+                  <p className="mt-3 text-base leading-7 text-slate-600">
+                    Local Cerrado. Nuestro horario de atención es de <strong className="font-bold text-slate-900">{config?.hora_apertura}</strong> a <strong className="font-bold text-slate-900">{config?.hora_cierre}</strong> hs. ¡Te esperamos!
+                  </p>
                 </div>
               </div>
             </div>

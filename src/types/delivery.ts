@@ -1,4 +1,4 @@
-export type EstadoPedido = 'pendiente' | 'en_preparacion' | 'en_camino' | 'completado';
+export type EstadoPedido = 'pendiente' | 'en_preparacion' | 'en_camino' | 'completado' | 'entregado';
 
 export interface TiendaConfig {
   id: string;
@@ -14,6 +14,12 @@ export interface TiendaConfig {
   titular_cuit?: string | null;
   cbu_cvu?: string | null;
   alias?: string | null;
+  abierto?: boolean | null;
+  hora_apertura?: string | null;
+  hora_cierre?: string | null;
+  puntos_juego_activo?: boolean | null;
+  puntos_requeridos?: number | null;
+  puntos_premio_producto_id?: string | null;
   updated_at?: string | null;
 }
 
