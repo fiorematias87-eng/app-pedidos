@@ -1466,8 +1466,9 @@ export default function AdminPanel() {
     }
   };
 
-  const idTienda = config?.id || '';
-  const urlTienda = `${window.location.origin}/pedido/${idTienda}`;
+  const tiendaInfo = config;
+  const idTienda = config?.id || tiendaInfo?.id || '';
+  const urlTienda = `${window.location.origin}/`;
 
   return (
     <div className="min-h-screen bg-[#020617] text-slate-100">
