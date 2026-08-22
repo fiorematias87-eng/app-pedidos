@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Circle, Clock3, MapPin, Truck } from 'lucide-react';
-import { pedidosService } from '../services/pedidos.service';
+import { normalizePedido, pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
 import type { Pedido } from '../types/delivery';
 
@@ -44,7 +44,8 @@ export default function PedidoTrackingPage() {
     const channel = supabase.channel(`tracking-${id}`);
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos', filter: `id=eq.${id}` }, (payload) => {
       const next = payload.new ?? payload.old;
-      if (next) setPedido(next as Pedido);
+      const nuevoPedidoNormalizado = normalizePedido(next as Partial<Pedido> | null);
+      if (nuevoPedidoNormalizado) setPedido(nuevoPedidoNormalizado);
     });
     channel.subscribe();
 

@@ -78,7 +78,6 @@ export default function OrderCard({
         {/* Dirección */}
         <div className="grid gap-2 text-[10px] text-slate-400">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate">📍 {order.cliente_direccion || 'Retiro'}{order.entre_calles ? ` (Entre Calles: ${order.entre_calles})` : ''}</span>
             <a
               href={`tel:${order.cliente_telefono}`}
               className="truncate text-cyan-300 transition hover:text-cyan-200"
@@ -86,6 +85,8 @@ export default function OrderCard({
               {order.cliente_telefono}
             </a>
           </div>
+          <p className="text-xs text-slate-300">📍 {order.cliente_direccion || 'Retiro'}{order.entre_calles ? ` (Entre Calles: ${order.entre_calles})` : ''}</p>
+          {order.notas ? <p className="mt-1 inline-block rounded border border-amber-900/50 bg-amber-950/30 px-2 py-1 text-xs font-medium text-amber-400">📝 Nota: {order.notas}</p> : null}
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-900/70 p-2 text-[10px] text-slate-300">
             <span>Subtotal</span>
             <span className="text-right text-slate-200">{formatCurrency(order.subtotal)}</span>
@@ -129,6 +130,7 @@ export default function OrderCard({
               const imageUrl = (item as any).imagen_url || (item as any).imagen || (item as any).foto || (item as any).img || (item as any).producto?.imagen_url || (item as any).producto?.imagen || (item as any).producto?.foto || null;
               const notes = (item as any).notas || (item as any).observaciones || null;
               const name = item.nombre || 'Producto';
+              const description = (item as any).descripcion || (item as any).producto?.descripcion || null;
               const quantity = item.cantidad || 1;
               return (
                 <div key={idx} className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
@@ -148,6 +150,7 @@ export default function OrderCard({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold leading-tight text-white">{name}</p>
+                    {description ? <p className="mt-0.5 text-xs font-normal text-gray-400">{description}</p> : null}
                     {notes ? (
                       <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
                         <span>⚠️</span>

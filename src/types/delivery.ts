@@ -3,7 +3,7 @@ export type EstadoPedido = 'pendiente' | 'en_preparacion' | 'en_camino' | 'compl
 export interface TiendaConfig {
   id: string;
   nombre: string;
-  descripcion?: string | null;
+  descripcion?: string;
   subtitulo?: string | null;
   logo_url?: string | null;
   portada_url?: string | null;

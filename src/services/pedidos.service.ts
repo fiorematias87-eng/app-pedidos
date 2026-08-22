@@ -49,7 +49,7 @@ const normalizePedidoItems = (pedido: Partial<Pedido> | null, productosGlobal: P
   });
 };
 
-const normalizePedido = (pedido: Partial<Pedido> | null, productosGlobal: Producto[] = []) => {
+export const normalizePedido = (pedido: Partial<Pedido> | null, productosGlobal: Producto[] = []) => {
   if (!pedido) return null;
   return {
     ...pedido,

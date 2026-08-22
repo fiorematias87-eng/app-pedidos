@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
 import { uploadImage } from '../lib/uploadImage';
 import { supabase } from '../lib/supabase';
+import { QRCodeSVG } from 'qrcode.react';
 import TicketComanda from '../components/admin/TicketComanda';
 import KanbanOrders from '../components/admin/KanbanOrders';
 import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig } from '../types/delivery';
@@ -410,7 +411,7 @@ export default function AdminPanel() {
   const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, ticketPromedio: 0, paymentBreakdown: [] });
 
   const fetchStoreConfig = async () => {
-    const { data, error } = await supabase.from('tienda_config').select('*').eq('id', 'store').single();
+    const { data, error } = await supabase.from('tienda_config').select('id,nombre,descripcion,subtitulo,direccion,telefono,logo_url,portada_url,banco,titular_nombre,titular_cuit,cbu_cvu,alias,abierto,hora_apertura,hora_cierre,puntos_juego_activo,puntos_requeridos,puntos_premio_producto_id').eq('id', 'store').single();
     if (error && error.code !== 'PGRST116') {
       console.error('Error leyendo tienda_config:', error);
       return;
@@ -768,9 +769,8 @@ export default function AdminPanel() {
   const ticketPromedio = todayMetrics.ticketPromedio;
 
   const persistConfig = async (nextConfig: TiendaConfig) => {
-    const { data, error } = await supabase.from('tienda_config').upsert(
+    const { error } = await supabase.from('tienda_config').update(
       {
-        id: 'store',
         nombre: nextConfig.nombre,
         descripcion: nextConfig.descripcion,
         subtitulo: nextConfig.subtitulo,
@@ -790,9 +790,8 @@ export default function AdminPanel() {
         puntos_requeridos: nextConfig.puntos_requeridos,
         puntos_premio_producto_id: nextConfig.puntos_premio_producto_id,
         updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'id' }
-    );
+      }
+    ).eq('id', 'store');
 
     if (error) {
       console.error('Error guardando tienda_config:', error);
@@ -814,7 +813,7 @@ export default function AdminPanel() {
   };
 
   const loadStoreConfigRow = async () => {
-    const { data, error } = await supabase.from('tienda_config').select('*').eq('id', 'store').maybeSingle();
+    const { data, error } = await supabase.from('tienda_config').select('id,nombre,descripcion,subtitulo,direccion,telefono,logo_url,portada_url,banco,titular_nombre,titular_cuit,cbu_cvu,alias,abierto,hora_apertura,hora_cierre,puntos_juego_activo,puntos_requeridos,puntos_premio_producto_id').eq('id', 'store').maybeSingle();
     if (error) {
       console.error('Error cargando tienda_config actual:', error);
       return null;
@@ -1467,6 +1466,9 @@ export default function AdminPanel() {
     }
   };
 
+  const idTienda = config?.id || '';
+  const urlTienda = `${window.location.origin}/pedido/${idTienda}`;
+
   return (
     <div className="min-h-screen bg-[#020617] text-slate-100">
       <style>{`
@@ -1855,6 +1857,16 @@ export default function AdminPanel() {
           </div>
 
           <div className="mt-6 flex justify-end">
+            <div className="bg-gray-800/40 backdrop-blur-sm p-5 rounded-xl border border-gray-700/50 flex flex-col items-center justify-center text-center max-w-xs mt-4">
+              <h3 className="text-sm font-semibold text-gray-200 mb-1">QR de tu Tienda</h3>
+              <p className="text-[11px] text-gray-400 mb-4 font-normal">Pon este código en tus mesas o folletos para que los clientes hagan sus pedidos.</p>
+              <div className="bg-white p-3 rounded-lg shadow-inner">
+                <QRCodeSVG value={urlTienda} size={160} title="QR Tienda" />
+              </div>
+              <span className="text-[10px] text-brand-500 font-medium mt-3 break-all max-w-[220px] select-all cursor-pointer">
+                {urlTienda}
+              </span>
+            </div>
             <button onClick={() => void handleSaveBrandingConfig()} className="rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar cambios globales</button>
           </div>
         </div>

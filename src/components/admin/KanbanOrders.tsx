@@ -155,8 +155,9 @@ export default function KanbanOrders({
                       <p className="mt-1 text-sm font-semibold text-white">{order.cliente_nombre}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-400">
                         <span>{order.cliente_telefono}</span>
-                        <span>{order.cliente_direccion || 'Retiro'}</span>
                       </div>
+                      <p className="mt-1 text-xs text-slate-300">📍 {order.cliente_direccion || 'Retiro'}</p>
+                      {order.notas ? <p className="mt-1 inline-block rounded border border-amber-900/50 bg-amber-950/30 px-2 py-1 text-xs font-medium text-amber-400">📝 Nota: {order.notas}</p> : null}
                       <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-300">
                         <span className="rounded-full bg-slate-800 px-2 py-1">Total {formatCurrency(order.total)}</span>
                         <span className="rounded-full bg-slate-800 px-2 py-1">{order.items?.length || 0} productos</span>
@@ -175,6 +176,7 @@ export default function KanbanOrders({
                             const imageUrl = (it as any).imagen_url || (it as any).imagen || (it as any).foto || (it as any).img || (it as any).producto?.imagen_url || (it as any).producto?.imagen || (it as any).producto?.foto || null;
                             const notes = (it as any).notas || (it as any).observaciones || null;
                             const name = (it as any).nombre || 'Producto';
+                            const description = (it as any).descripcion || (it as any).producto?.descripcion || null;
                             const quantity = (it as any).cantidad || 1;
                             return (
                               <div key={`${order.id}-${i}`} className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
@@ -194,6 +196,11 @@ export default function KanbanOrders({
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-sm font-semibold leading-tight text-white">{name}</p>
+                                  {description && (
+                                    <p className="text-xs text-gray-400 font-normal mt-1 max-w-md leading-normal italic">
+                                      {description}
+                                    </p>
+                                  )}
                                   {notes ? (
                                     <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
                                       <span>⚠️</span>

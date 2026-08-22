@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Banknote, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, X } from 'lucide-react';
+import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -16,6 +16,7 @@ const formatCurrency = (value: number) =>
 type CartItem = {
   id: string;
   nombre: string;
+  descripcion?: string;
   precio: number;
   cantidad: number;
   esPremio?: boolean;
@@ -77,6 +78,7 @@ export default function HomeCliente() {
   const [entreCalles, setEntreCalles] = useState(initialCheckoutData.entre_calles || '');
   const [status, setStatus] = useState<string | null>(null);
   const [config, setConfig] = useState<TiendaConfig | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   function normalizeTiendaConfig(raw: any): TiendaConfig | null {
     if (!raw) return null;
@@ -111,6 +113,7 @@ export default function HomeCliente() {
   const [submitting, setSubmitting] = useState(false);
   const [misPuntos, setMisPuntos] = useState(0);
   const [premioAgregado, setPremioAgregado] = useState(false);
+  const [cargandoCanje, setCargandoCanje] = useState(false);
   const isStoreClosed = config?.abierto === false;
   const puntosRequeridos = Number(config?.puntos_requeridos || 0);
   const productoPremio = products.find((product) => product.id === config?.puntos_premio_producto_id) || null;
@@ -175,15 +178,21 @@ export default function HomeCliente() {
 
   useEffect(() => {
     const loadAllData = async () => {
-      const [resConfig, resCats, resProds] = await Promise.all([
-        supabase.from('tienda_config').select('id,nombre,descripcion,subtitulo,direccion,telefono,logo_url,portada_url,banco,titular_nombre,titular_cuit,alias,cbu_cvu,abierto,hora_apertura,hora_cierre,puntos_juego_activo,puntos_requeridos,puntos_premio_producto_id').eq('id', 'store').maybeSingle(),
-        supabase.from('categorias').select('*').order('orden', { ascending: true }),
-        supabase.from('productos').select('*').order('created_at', { ascending: false }),
-      ]);
+      try {
+        const [resConfig, resCats, resProds] = await Promise.all([
+          supabase.from('tienda_config').select('id,nombre,descripcion,subtitulo,direccion,telefono,logo_url,portada_url,banco,titular_nombre,titular_cuit,alias,cbu_cvu,abierto,hora_apertura,hora_cierre,puntos_juego_activo,puntos_requeridos,puntos_premio_producto_id').eq('id', 'store').maybeSingle(),
+          supabase.from('categorias').select('*').order('orden', { ascending: true }),
+          supabase.from('productos').select('*').order('created_at', { ascending: false }),
+        ]);
 
-      if (resConfig.data) setConfig(normalizeTiendaConfig(resConfig.data));
-      if (resCats.data) setCategories((resCats.data as Categoria[]).filter((item) => item.activa));
-      if (resProds.data) setProducts((resProds.data as Producto[]).filter((item) => item.disponible));
+        if (resConfig.data) setConfig(normalizeTiendaConfig(resConfig.data));
+        if (resCats.data) setCategories((resCats.data as Categoria[]).filter((item) => item.activa));
+        if (resProds.data) setProducts((resProds.data as Producto[]).filter((item) => item.disponible));
+      } catch (error) {
+        console.error('Error cargando datos de la tienda:', error);
+      } finally {
+        setIsLoading(false);
+      }
     };
 
     void loadAllData();
@@ -248,18 +257,43 @@ export default function HomeCliente() {
     setCart((prev) => {
       const existing = prev.find((item) => item.id === producto.id && !item.esPremio);
       if (existing) return prev.map((item) => (item.id === producto.id && !item.esPremio ? { ...item, cantidad: item.cantidad + 1 } : item));
-      return [...prev, { id: producto.id, nombre: producto.nombre, precio: producto.precio, cantidad: 1 }];
+      return [...prev, { id: producto.id, nombre: producto.nombre, descripcion: producto.descripcion, precio: producto.precio, cantidad: 1 }];
     });
     toast.success('Producto agregado al carrito 🛒');
   };
 
-  const agregarPremioGratis = () => {
-    if (!clubActivo || !productoPremio || premioAgregado || misPuntos < puntosRequeridos) return;
+  const agregarPremioGratis = async () => {
+    if (!clubActivo || !productoPremio || premioAgregado || cargandoCanje || misPuntos < puntosRequeridos) return;
 
-    setCart((prev) => [...prev, { id: productoPremio.id, nombre: productoPremio.nombre, precio: 0, cantidad: 1, esPremio: true }]);
-    setMisPuntos((prev) => prev - puntosRequeridos);
-    setPremioAgregado(true);
-    toast.success(`Premio agregado: ${productoPremio.nombre} 🎁`);
+    const clienteTelefono = limpiarTelefono(telefono);
+    if (!clienteTelefono) {
+      toast.error('Ingresa tu teléfono para canjear el premio.');
+      return;
+    }
+
+    setCargandoCanje(true);
+    try {
+      const puntosActualizados = misPuntos - puntosRequeridos;
+      const { data, error } = await supabase
+        .from('puntos_clientes')
+        .update({ puntos: puntosActualizados })
+        .eq('telefono', clienteTelefono)
+        .select('puntos')
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) throw new Error('No se encontró el saldo del cliente.');
+
+      setCart((prev) => [...prev, { id: productoPremio.id, nombre: productoPremio.nombre, descripcion: productoPremio.descripcion, precio: 0, cantidad: 1, esPremio: true }]);
+      setMisPuntos(Number(data.puntos));
+      setPremioAgregado(true);
+      toast.success(`Premio agregado: ${productoPremio.nombre} 🎁`);
+    } catch (error) {
+      console.error('Error persistiendo el canje de puntos:', error);
+      toast.error('No se pudo canjear el premio. Intenta nuevamente.');
+    } finally {
+      setCargandoCanje(false);
+    }
   };
 
   const updateQuantity = (id: string, delta: number) => {
@@ -332,7 +366,10 @@ export default function HomeCliente() {
         cliente_telefono: telefonoCliente,
         cliente_direccion: direccionCliente,
         entre_calles: params.entre_calles || null,
-        items: params.cart,
+        items: params.cart.map((item) => ({
+          ...item,
+          descripcion: item.descripcion || '',
+        })),
         subtotal: params.subtotal,
         costo_envio: params.envio,
         total: Number(params.total) || 0,
@@ -429,6 +466,14 @@ export default function HomeCliente() {
     await handleEnviarWhatsApp();
   };
 
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#020617] text-slate-100">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400/30 border-t-cyan-400" aria-label="Cargando tienda" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#020617] text-slate-100">
       <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-3 py-3 sm:px-6 lg:items-center lg:justify-center lg:py-8">
@@ -452,10 +497,16 @@ export default function HomeCliente() {
                     <div>
                       <h1 className="text-3xl font-semibold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
                       <p className="mt-2 text-sm text-slate-400 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
+                      {config?.descripcion ? <p className="text-sm text-gray-300 mt-2 max-w-xl leading-relaxed">{config.descripcion}</p> : null}
                     </div>
                     <div className="inline-flex items-center gap-2 rounded-full border border-cyan-900/70 bg-slate-800/80 px-4 py-3 text-sm text-slate-300">
                       <MapPin className="h-4 w-4 text-cyan-400" />
                       <span>{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                      <Clock className="h-4 w-4 text-gray-400" />
+                      <span className="inline-block w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                      <span>Horario de hoy: {config?.hora_apertura || '19:00'} hs a {config?.hora_cierre || '23:00'} hs</span>
                     </div>
                   </div>
                 </div>
@@ -554,7 +605,7 @@ export default function HomeCliente() {
 
                   <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-5 shadow-sm shadow-slate-950/10">
                     {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                      <button type="button" onClick={agregarPremioGratis} className="mb-4 w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300">
+                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mb-4 w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300 disabled:cursor-not-allowed disabled:opacity-60">
                         [ Agregar Premio Gratis al Pedido ]
                       </button>
                     ) : null}
@@ -623,7 +674,7 @@ export default function HomeCliente() {
                         </div>
 
                         {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                          <button type="button" onClick={agregarPremioGratis} className="w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300">
+                          <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300 disabled:cursor-not-allowed disabled:opacity-60">
                             [ Agregar Premio Gratis al Pedido ]
                           </button>
                         ) : null}
