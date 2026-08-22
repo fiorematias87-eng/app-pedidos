@@ -29,23 +29,47 @@ const formatCurrency = (value: number) =>
 export default function PedidoTrackingPage() {
   const { id } = useParams();
   const [pedido, setPedido] = useState<Pedido | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [deliveryCountdown, setDeliveryCountdown] = useState(300);
   const [isSecuringInBag, setIsSecuringInBag] = useState(true);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setIsLoading(false);
+      setLoadError('No se encontró el identificador del pedido.');
+      return;
+    }
     let isMounted = true;
     const load = async () => {
-      const data = await pedidosService.getPedido(id);
-      if (isMounted) setPedido(data);
+      try {
+        const data = await pedidosService.getPedido(id);
+        if (isMounted) {
+          if (data) {
+            setPedido(data);
+          } else {
+            setLoadError('No se encontró el pedido solicitado.');
+          }
+        }
+      } catch (error) {
+        console.error('Error cargando el seguimiento del pedido:', error);
+        if (isMounted) setLoadError('No se pudo cargar el seguimiento del pedido.');
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
     };
     void load();
 
     const channel = supabase.channel(`tracking-${id}`);
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos', filter: `id=eq.${id}` }, (payload) => {
-      const next = payload.new ?? payload.old;
-      const nuevoPedidoNormalizado = normalizePedido(next as Partial<Pedido> | null);
-      if (nuevoPedidoNormalizado) setPedido(nuevoPedidoNormalizado);
+      try {
+        const next = payload.new ?? payload.old;
+        const nuevoPedidoNormalizado = normalizePedido(next as Partial<Pedido> | null);
+        if (nuevoPedidoNormalizado) setPedido(nuevoPedidoNormalizado);
+      } catch (error) {
+        console.error('Error procesando actualización Realtime del pedido:', error);
+        if (isMounted) setLoadError('Se recibió una actualización inválida del pedido.');
+      }
     });
     channel.subscribe();
 
@@ -111,11 +135,24 @@ export default function PedidoTrackingPage() {
   const isInTransit = orderState === 'en_camino';
   const showDeliveryCard = Boolean(pedido && assignedDriverName && (isPackingState || isInTransit));
 
-  if (!pedido) {
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-[#020617] p-4 text-slate-100">
         <div className="mx-auto max-w-3xl rounded-[28px] border border-slate-800 bg-[#07111f] p-6">
           <p className="text-sm text-cyan-400">Cargando seguimiento...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError || !pedido) {
+    return (
+      <div className="min-h-screen bg-[#020617] p-4 text-slate-100">
+        <div className="mx-auto max-w-3xl rounded-[28px] border border-rose-900/70 bg-[#07111f] p-6">
+          <p className="text-sm text-rose-300">{loadError || 'No se pudo cargar el seguimiento del pedido.'}</p>
+          <Link to="/" className="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-700 px-3 py-2 text-sm text-slate-300">
+            <ArrowLeft className="h-4 w-4" /> Volver al menú
+          </Link>
         </div>
       </div>
     );
