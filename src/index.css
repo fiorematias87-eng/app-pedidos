@@ -32,3 +32,72 @@ body {
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.6);
 }
+/* ===== SOLO CELU - NO TOCA PC - NO ROMPE NADA ===== */
+@media (max-width: 768px) {
+
+  /* Que nada se vaya para el costado */
+  body, html {
+    overflow-x: hidden !important;
+    width: 100% !important;
+  }
+
+  /* Contenedor principal con menos padding */
+  main, div[class*="max-w"] {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  /* Botones de arriba que se cortaban: ahora bajan a 2 filas */
+  div[class*="flex"][class*="gap"] {
+    flex-wrap: wrap !important;
+  }
+
+  button {
+    min-height: 44px !important;
+    font-size: 15px !important;
+    white-space: normal !important;
+  }
+
+  /* Tarjetas Ventas / Pedidos / Ticket: de a 2 por fila, no 1 abajo de otra */
+  div[class*="grid-cols-3"], 
+  div[class*="grid-cols-4"] {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+
+  /* Desglose por pago: también de a 2 */
+  div[class*="grid-cols-2"] {
+    gap: 10px !important;
+  }
+
+  /* Números grandes para la cocina */
+  h1 { font-size: 22px !important; line-height: 1.2 !important; }
+  h2 { font-size: 18px !important; }
+  h3 { font-size: 16px !important; }
+
+  /* Filtros de pedidos: que se pueda deslizar con el dedo */
+  div[class*="overflow-x-auto"] {
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 6px;
+  }
+
+  /* Inputs y selects más grandes para el dedo */
+  input, select, textarea {
+    font-size: 16px !important;
+    min-height: 44px !important;
+  }
+
+  /* Tablas en celu: que no aprieten, que se muevan adentro */
+  table {
+    min-width: 600px;
+  }
+  div:has(> table) {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Secciones largas: menos espacio entre ellas */
+  section, div[class*="rounded"] {
+    margin-bottom: 12px !important;
+  }
+}
