@@ -175,7 +175,7 @@ function ProductSection({
             <h2 className="text-lg font-semibold text-white">Gestión de productos</h2>
             <p className="mt-1 text-sm text-slate-400">Crea, edita y administra tus productos de forma rápida.</p>
           </div>
-          <button onClick={handleNuevoProductoBtn} className="inline-flex items-center justify-center rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-300">
+          <button onClick={handleNuevoProductoBtn} className="inline-flex min-h-11 items-center justify-center rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-300">
             + Nuevo Producto
           </button>
         </div>
@@ -245,7 +245,7 @@ function ProductSection({
                               <div className="flex flex-wrap gap-2">
                                 <button
                                   onClick={() => void handleToggleProduct(product, !product.disponible)}
-                                  className={`rounded-full px-3 py-2 text-xs font-semibold transition ${product.disponible ? 'bg-emerald-600/10 text-emerald-300 hover:bg-emerald-600/20' : 'bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'}`}>
+                                  className={`min-h-11 rounded-full px-3 py-2 text-xs font-semibold transition ${product.disponible ? 'bg-emerald-600/10 text-emerald-300 hover:bg-emerald-600/20' : 'bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'}`}>
                                   {product.disponible ? '✅ Disponible' : '🚫 Sin stock'}
                                 </button>
                                 <button
@@ -257,13 +257,13 @@ function ProductSection({
                                     setCurrentProductImage(product.imagen_url || null);
                                     setEditingProductFile(null);
                                   }}
-                                  className="rounded-full bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-slate-700"
+                                  className="min-h-11 rounded-full bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-slate-700"
                                 >
                                   ✏️ Editar
                                 </button>
                                 <button
                                   onClick={() => void handleDeleteProduct(product.id)}
-                                  className="rounded-full bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                                  className="min-h-11 rounded-full bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
                                 >
                                   🗑️ Eliminar
                                 </button>
@@ -287,7 +287,7 @@ function ProductSection({
               <h3 className="mt-2 text-lg font-semibold text-white">{isEditing ? 'Editá el producto seleccionado' : 'Crea un nuevo producto'}</h3>
             </div>
             {isEditing ? (
-              <button onClick={handleNuevoProductoBtn} className="rounded-full border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700">
+              <button onClick={handleNuevoProductoBtn} className="min-h-11 rounded-full border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700">
                 Cancelar
               </button>
             ) : null}
@@ -388,6 +388,7 @@ export default function AdminPanel() {
     productos: true,
     reparto: true,
   });
+  const sectionsCarouselRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [newCategory, setNewCategory] = useState('');
@@ -1471,7 +1472,7 @@ export default function AdminPanel() {
   const urlTienda = `${window.location.origin}/`;
 
   return (
-    <div className="min-h-screen bg-[#020617] text-slate-100">
+    <div className="min-h-dvh bg-[#020617] text-slate-100">
       <style>{`
         @media screen {
           .print-only { display: none; }
@@ -1498,18 +1499,18 @@ export default function AdminPanel() {
           button, a, input, select, textarea, nav, header, footer, .rounded-[32px], .border, .bg-[#07111f] { display: none !important; }
         }
       `}</style>
-      <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6 lg:px-8">
-        <div className="rounded-[32px] border border-cyan-950/70 bg-[#07111f] p-4 shadow-[0_20px_80px_rgba(2,6,23,0.6)] sm:p-6">
+      <div className="mx-auto max-w-6xl px-2 py-2 sm:px-6 sm:py-4 lg:px-8">
+        <div className="rounded-3xl border border-cyan-950/70 bg-[#07111f] p-3 shadow-[0_16px_48px_rgba(2,6,23,0.45)] sm:rounded-[32px] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <p className="text-sm uppercase tracking-[0.3em] text-cyan-400">Panel de administración</p>
               <h1 className="mt-1 text-2xl font-semibold text-white">Lo de Fiore • Centro de control</h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
-                className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                className="flex min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
               >
                 <span className="text-lg">📜</span>
                 Gestión de Pedidos
@@ -1517,19 +1518,19 @@ export default function AdminPanel() {
               <button
                 type="button"
                 onClick={() => setShowDriverModal(true)}
-                className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                className="flex min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
               >
                 <Truck className="h-4 w-4 text-cyan-400" />
                 Repartidores
               </button>
-              <div className={`flex items-center gap-2 rounded-full border border-slate-700 px-3 py-2 ${pulse ? 'bg-amber-500/10' : 'bg-slate-900'}`}>
+              <div className={`flex min-h-11 items-center gap-2 rounded-full border border-slate-700 px-3 py-2 ${pulse ? 'bg-amber-500/10' : 'bg-slate-900'}`}>
                 <BellRing className="h-4 w-4 text-amber-400" />
                 <span className="text-sm text-slate-300">Actualización en vivo</span>
               </div>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex items-center gap-2 rounded-full border border-red-900/60 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-500/20"
+                className="flex min-h-11 items-center gap-2 rounded-full border border-red-900/60 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-500/20"
               >
                 <LogOut className="h-4 w-4" />
                 Cerrar sesión
@@ -1537,30 +1538,30 @@ export default function AdminPanel() {
             </div>
           </div>
 
-          <div className="mt-5 grid gap-3 md:grid-cols-3">
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3 md:grid-cols-3">
             {metricCards.map((card) => {
               const Icon = card.icon;
               const value = card.title === 'Ventas hoy' ? formatCurrency(ventasHoy) : card.title === 'Pedidos' ? pedidosHoy : formatCurrency(ticketPromedio);
               return (
-                <div key={card.title} className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-                  <div className="flex items-center gap-2 text-cyan-400"><Icon className="h-4 w-4" /><span className="text-sm">{card.title}</span></div>
-                  <p className="mt-3 text-2xl font-semibold text-white">{value}</p>
+                <div key={card.title} className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 shadow-sm sm:p-4">
+                  <div className="flex min-w-0 items-center gap-1.5 text-cyan-400 sm:gap-2"><Icon className="h-4 w-4 shrink-0" /><span className="text-[11px] leading-tight sm:text-sm">{card.title}</span></div>
+                  <p className="mt-2 break-words text-base font-bold leading-tight text-white sm:mt-3 sm:text-2xl">{value}</p>
                 </div>
               );
             })}
           </div>
 
-          <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-sm sm:mt-4 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-white">Desglose rápido por medio de pago</p>
+              <p className="text-sm font-semibold text-white sm:text-base">Desglose rápido por medio de pago</p>
               <span className="text-xs text-slate-400">Hoy</span>
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3">
               {todayMetrics.paymentBreakdown.map((entry) => (
-                <div key={entry.metodo} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">{entry.metodo === 'efectivo' ? 'Efectivo' : 'Transferencia'}</p>
-                  <p className="mt-1 text-lg font-semibold text-white">{entry.count} pedidos</p>
-                  <p className="text-sm text-cyan-300">{formatCurrency(entry.total)}</p>
+                <div key={entry.metodo} className="min-w-0 rounded-2xl border border-slate-800 bg-slate-950/70 p-3">
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400 sm:text-xs sm:tracking-[0.2em]">{entry.metodo === 'efectivo' ? 'Efectivo' : 'Transferencia'}</p>
+                  <p className="mt-1 text-base font-semibold text-white sm:text-lg">{entry.count} pedidos</p>
+                  <p className="break-words text-sm text-cyan-300">{formatCurrency(entry.total)}</p>
                 </div>
               ))}
             </div>
@@ -1574,7 +1575,7 @@ export default function AdminPanel() {
                     <p className="text-sm font-semibold text-white">Gestión de repartidores</p>
                     <p className="text-xs text-slate-400">Agregá, revisá o borrá conductores</p>
                   </div>
-                  <button type="button" onClick={() => setShowDriverModal(false)} className="rounded-full bg-slate-800 p-2 text-slate-300">
+                  <button type="button" onClick={() => setShowDriverModal(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -1587,7 +1588,7 @@ export default function AdminPanel() {
                       <input value={driverForm.telefono} onChange={(e) => setDriverForm((prev) => ({ ...prev, telefono: e.target.value }))} placeholder="Teléfono" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none" />
                       <input value={driverForm.usuario} onChange={(e) => setDriverForm((prev) => ({ ...prev, usuario: e.target.value }))} placeholder="Usuario" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none" />
                       <input value={driverForm.pin} onChange={(e) => setDriverForm((prev) => ({ ...prev, pin: e.target.value.replace(/\D/g, '').slice(0, 6) }))} placeholder="PIN (4-6 dígitos)" inputMode="numeric" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none" />
-                      <button type="button" onClick={() => void handleCreateDriverFromModal()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-3 py-2 text-sm font-semibold text-white">
+                      <button type="button" onClick={() => void handleCreateDriverFromModal()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-3 py-2 text-sm font-semibold text-white">
                         <Plus className="h-4 w-4" />
                         Agregar repartidor
                       </button>
@@ -1607,10 +1608,10 @@ export default function AdminPanel() {
                             <p className="text-[11px] text-slate-500">{driver.activo === false ? 'Desactivado' : 'Activo'}</p>
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={() => void handleToggleDriverActive(driver)} className="rounded-lg border border-slate-700 px-2 py-1 text-xs font-semibold text-slate-300">
+                            <button type="button" onClick={() => void handleToggleDriverActive(driver)} className="min-h-11 rounded-lg border border-slate-700 px-2 py-1 text-xs font-semibold text-slate-300">
                               {driver.activo === false ? 'Activar' : 'Desactivar'}
                             </button>
-                            <button type="button" onClick={() => void handleDeleteDriverFromModal(driver.id)} className="rounded-lg bg-rose-500/15 px-2 py-1 text-xs font-semibold text-rose-300">
+                            <button type="button" onClick={() => void handleDeleteDriverFromModal(driver.id)} className="min-h-11 rounded-lg bg-rose-500/15 px-2 py-1 text-xs font-semibold text-rose-300">
                               Borrar
                             </button>
                           </div>
@@ -1632,7 +1633,7 @@ export default function AdminPanel() {
                     <p className="text-xs text-slate-400">Consultas server-side, filtros y acciones en lote</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => setShowOrdersModal(false)} className="rounded-full bg-slate-800 p-2 text-slate-300"><X className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => setShowOrdersModal(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300"><X className="h-4 w-4" /></button>
                   </div>
                 </div>
 
@@ -1650,7 +1651,7 @@ export default function AdminPanel() {
                         key={filter.value}
                         type="button"
                         onClick={() => handleChangeHistoryFilter({ estado: filter.value }, true)}
-                        className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${historyFilters.estado === filter.value ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                        className={`min-h-11 rounded-full px-3 py-1.5 text-sm font-medium transition ${historyFilters.estado === filter.value ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
                       >
                         {filter.label}
                       </button>
@@ -1669,7 +1670,7 @@ export default function AdminPanel() {
                         <button
                           type="button"
                           onClick={() => handleChangeHistoryFilter({ search: '' })}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-slate-800 px-2 py-1 text-slate-400 hover:bg-slate-700"
+                          className="absolute right-1 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:bg-slate-700"
                         >
                           ✕
                         </button>
@@ -1768,9 +1769,9 @@ export default function AdminPanel() {
                             <td className="px-3 py-2">{h.estado}</td>
                             <td className="px-3 py-2">
                               <div className="flex flex-wrap items-center gap-2">
-                                <button type="button" onClick={() => setSelectedTicketOrder(h)} className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200">🖨️ Re-imprimir</button>
-                                <button type="button" onClick={() => h.id && handleDeleteOrder(h.id)} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white hover:bg-rose-500">🗑️</button>
-                                <select value={h.estado} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
+                                <button type="button" onClick={() => setSelectedTicketOrder(h)} className="min-h-11 rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200">🖨️ Re-imprimir</button>
+                                <button type="button" onClick={() => h.id && handleDeleteOrder(h.id)} className="min-h-11 rounded-lg bg-rose-600 px-2 py-1 text-xs text-white hover:bg-rose-500">🗑️</button>
+                                <select value={h.estado} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
                                   <option value="pendiente">Pendiente</option>
                                   <option value="en_preparacion">En preparación</option>
                                   <option value="en_camino">En camino</option>
@@ -1786,15 +1787,15 @@ export default function AdminPanel() {
 
                   <div className="mt-3 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <button onClick={() => { if (historyPage > 1) { void loadHistory(historyPage - 1); } }} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Anterior</button>
-                      <button onClick={() => { void loadHistory(historyPage + 1); }} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Siguiente</button>
+                      <button onClick={() => { if (historyPage > 1) { void loadHistory(historyPage - 1); } }} className="min-h-11 rounded-lg border border-slate-700 px-3 py-2 text-sm">Anterior</button>
+                      <button onClick={() => { void loadHistory(historyPage + 1); }} className="min-h-11 rounded-lg border border-slate-700 px-3 py-2 text-sm">Siguiente</button>
                     </div>
                     <div className="text-sm text-slate-400">Página {historyPage}{historyCount ? ` de ${Math.max(1, Math.ceil(historyCount / historyLimit))}` : ''}</div>
                   </div>
 
                   <div className="mt-4 flex items-center justify-end gap-2">
-                    <button onClick={() => void loadHistory(1)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">Actualizar</button>
-                    <button onClick={() => void handleArchiveOld()} className="rounded-lg bg-rose-600 px-3 py-2 text-sm text-white">🗑️ Limpiar historial antiguo</button>
+                    <button onClick={() => void loadHistory(1)} className="min-h-11 rounded-lg border border-slate-700 px-3 py-2 text-sm">Actualizar</button>
+                    <button onClick={() => void handleArchiveOld()} className="min-h-11 rounded-lg bg-rose-600 px-3 py-2 text-sm text-white">🗑️ Limpiar historial antiguo</button>
                   </div>
                 </div>
               </div>
@@ -1807,8 +1808,8 @@ export default function AdminPanel() {
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-semibold text-white">Re-imprimir Ticket</p>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => { window.print(); }} className="rounded-lg bg-cyan-600 px-3 py-2 text-sm text-white">Imprimir</button>
-                    <button onClick={() => setSelectedTicketOrder(null)} className="rounded-full bg-slate-800 p-2 text-slate-300"><X className="h-4 w-4" /></button>
+                    <button onClick={() => { window.print(); }} className="min-h-11 rounded-lg bg-cyan-600 px-3 py-2 text-sm text-white">Imprimir</button>
+                    <button onClick={() => setSelectedTicketOrder(null)} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300"><X className="h-4 w-4" /></button>
                   </div>
                 </div>
                 <div className="mt-4 bg-white p-3 text-black print-ticket-container">
@@ -1826,18 +1827,22 @@ export default function AdminPanel() {
             </div>
           ) : null}
 
-          <p className="mt-6 mb-2 text-xs text-slate-400 md:hidden">Deslizá para ver las secciones →</p>
+          <div className="mt-4 mb-2 flex items-center justify-between gap-3 sm:mt-6">
+            <h2 className="text-lg font-semibold text-white sm:text-xl">Secciones del panel</h2>
+            <p className="text-xs text-slate-400">Deslizá para ver más →</p>
+          </div>
           <div
+            ref={sectionsCarouselRef}
             aria-label="Secciones del panel de administración"
             role="region"
             tabIndex={0}
-            className="-mx-3 overflow-x-auto overflow-y-hidden px-3 pb-3 snap-x snap-mandatory md:mx-0 md:overflow-visible md:px-0 md:pb-0"
+            className="-mx-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pb-2 snap-x snap-mandatory scroll-smooth md:mx-0 md:overflow-visible md:px-0 md:pb-0 md:snap-none"
           >
-            <div className="flex w-max min-w-full gap-3 md:w-auto md:flex-col">
-              <div className="w-[88vw] shrink-0 snap-start md:w-full md:shrink">
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
-                  <button onClick={() => toggleSection('pedidos')} className="flex w-full items-center justify-between px-4 py-4 text-left text-white">
-                    <span className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign className="h-4 w-4 text-cyan-400" />📦 Flujo de pedidos</span>
+            <div className="flex w-full items-start gap-3 md:flex-col">
+              <div data-carousel-slide className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
+                <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-sm">
+                  <button onClick={() => toggleSection('pedidos')} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-4 text-left text-white">
+                    <span className="flex items-center gap-2 text-base font-semibold"><CircleDollarSign className="h-4 w-4 text-cyan-400" />📦 Flujo de pedidos</span>
                     {expanded['pedidos'] ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                   </button>
                   {expanded['pedidos'] ? <div className="border-t border-slate-800 px-4 py-4"><KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} /></div> : null}
@@ -1848,17 +1853,17 @@ export default function AdminPanel() {
               { key: 'comercio', title: '👤 Información del comercio', icon: UserRound, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><input value={config.nombre} onChange={(e) => setConfig({ ...config, nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Nombre" /><textarea value={config.descripcion || ''} onChange={(e) => setConfig({ ...config, descripcion: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Descripción" /><input value={config.subtitulo || ''} onChange={(e) => setConfig({ ...config, subtitulo: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Subtítulo / categoría" /><input value={config.direccion || ''} onChange={(e) => setConfig({ ...config, direccion: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Dirección" /><input value={config.telefono || ''} onChange={(e) => setConfig({ ...config, telefono: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Teléfono" /><button onClick={() => void handleSaveBrandingConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'brand' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div><div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">Actualizá la identidad del comercio para que quede visible en la tienda y en la vista de delivery.</div></div> },
               { key: 'local', title: '🏪 Configuración del Local', icon: Landmark, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-950/60 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Estado del local</p><p className="mt-1 text-xs text-slate-400">Controla si los clientes pueden realizar pedidos.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, abierto: !prev.abierto }))} className={`inline-flex items-center justify-center rounded-full px-4 py-3 text-sm font-bold transition ${config.abierto ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-rose-500 text-white hover:bg-rose-400'}`} aria-pressed={Boolean(config.abierto)}>{config.abierto ? '🟢 LOCAL ABIERTO' : '🔴 LOCAL CERRADO'}</button></div><div className="grid gap-3 sm:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Hora de apertura</span><input type="time" value={config.hora_apertura || ''} onChange={(e) => setConfig((prev) => ({ ...prev, hora_apertura: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Hora de cierre</span><input type="time" value={config.hora_cierre || ''} onChange={(e) => setConfig((prev) => ({ ...prev, hora_cierre: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label></div><button type="button" onClick={() => void handleSaveStoreHours()} disabled={savingConfigSection === 'hours'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'hours' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Horarios'}</button></div> },
               { key: 'puntos', title: '🎮 Club de Puntos', icon: Sparkles, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Centro de control del juego</p><p className="mt-1 text-xs text-slate-400">Premiá la fidelidad de tus clientes con cada pedido entregado.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, puntos_juego_activo: !prev.puntos_juego_activo }))} className={`rounded-full px-4 py-3 text-sm font-bold transition ${config.puntos_juego_activo ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`} aria-pressed={Boolean(config.puntos_juego_activo)}>{config.puntos_juego_activo ? '🟢 JUEGO ACTIVO' : '⚪ JUEGO INACTIVO'}</button></div><div className="grid gap-3 md:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Puntos requeridos para el premio</span><input type="number" min="1" step="1" value={config.puntos_requeridos ?? 100} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_requeridos: Number(e.target.value) }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Producto premio</span><select value={config.puntos_premio_producto_id || ''} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_premio_producto_id: e.target.value || null }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"><option value="">Seleccionar producto</option>{products.filter((product) => product.disponible).map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}</select></label></div><button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Club de Puntos'}</button></div> },
-              { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar</button></div> : null}</div> },
+              { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="min-h-11 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-11 rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-11 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar</button></div> : null}</div> },
               { key: 'productos', title: '🛍️ Gestión de productos', icon: Sparkles, content: <ProductSection categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
               { key: 'configuracion', title: '⚙️ Configuración de tienda', icon: Landmark, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Logo del comercio</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('logo_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'logo_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.logo_url ? <img src={config.logo_url} alt="Preview logo" className="mt-3 h-20 w-full rounded-2xl object-cover" /> : null}</label><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Portada</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('portada_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'portada_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.portada_url ? <img src={config.portada_url} alt="Preview portada" className="mt-3 h-24 w-full rounded-2xl object-cover" /> : null}</label></div><div className="space-y-3"><input value={config.banco || ''} onChange={(e) => setConfig({ ...config, banco: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Banco" /><input value={config.titular_nombre || ''} onChange={(e) => setConfig({ ...config, titular_nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Titular" /><input value={config.titular_cuit || ''} onChange={(e) => setConfig({ ...config, titular_cuit: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CUIT / CUIL" /><input value={config.alias || ''} onChange={(e) => setConfig({ ...config, alias: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Alias" /><input value={config.cbu_cvu || ''} onChange={(e) => setConfig({ ...config, cbu_cvu: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CBU / CVU" /><button onClick={() => void handleSaveBankConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'bank' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div></div> },
             ].map((section) => {
               const Icon = section.icon;
               const isOpen = expanded[section.key];
               return (
-                <div key={section.key} className="w-[88vw] shrink-0 snap-start md:w-full md:shrink">
-                  <div className="overflow-hidden rounded-[24px] border border-slate-800 bg-slate-900/70">
-                    <button onClick={() => toggleSection(section.key)} className="flex w-full items-center justify-between px-4 py-4 text-left text-white">
-                      <span className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-cyan-400" />{section.title}</span>
+                <div key={section.key} data-carousel-slide className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
+                  <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-sm sm:rounded-[24px]">
+                    <button onClick={() => toggleSection(section.key)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-white sm:py-4">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold leading-snug"><Icon className="h-4 w-4 shrink-0 text-cyan-400" /><span className="break-words">{section.title}</span></span>
                       {isOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                     </button>
                     {isOpen ? <div className="border-t border-slate-800 px-4 py-4">{section.content}</div> : null}
@@ -1868,9 +1873,22 @@ export default function AdminPanel() {
               })}
           </div>
           </div>
+          <nav aria-label="Navegar secciones del panel" className="mt-1 flex justify-center md:hidden">
+            {['Flujo de pedidos', 'Información del comercio', 'Configuración del local', 'Club de puntos', 'Categorías', 'Productos', 'Configuración de tienda'].map((label, index) => (
+              <button
+                key={label}
+                type="button"
+                aria-label={`Ir a ${label}`}
+                onClick={() => sectionsCarouselRef.current?.querySelectorAll<HTMLElement>('[data-carousel-slide]')[index]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' })}
+                className="flex h-11 w-9 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+              >
+                <span className="h-2 w-2 rounded-full bg-slate-600 transition-colors hover:bg-cyan-400" />
+              </button>
+            ))}
+          </nav>
 
-          <div className="mt-6 flex justify-end">
-            <div className="bg-gray-800/40 backdrop-blur-sm p-5 rounded-xl border border-gray-700/50 flex flex-col items-center justify-center text-center max-w-xs mt-4">
+          <div className="mt-5 flex flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end">
+            <div className="flex w-full max-w-xs flex-col items-center justify-center rounded-xl border border-gray-700/50 bg-gray-800/40 p-5 text-center backdrop-blur-sm sm:mt-4">
               <h3 className="text-sm font-semibold text-gray-200 mb-1">QR de tu Tienda</h3>
               <p className="text-[11px] text-gray-400 mb-4 font-normal">Pon este código en tus mesas o folletos para que los clientes hagan sus pedidos.</p>
               <div className="bg-white p-3 rounded-lg shadow-inner">
@@ -1880,7 +1898,7 @@ export default function AdminPanel() {
                 {urlTienda}
               </span>
             </div>
-            <button onClick={() => void handleSaveBrandingConfig()} className="rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar cambios globales</button>
+            <button onClick={() => void handleSaveBrandingConfig()} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar cambios globales</button>
           </div>
         </div>
       </div>

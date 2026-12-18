@@ -118,7 +118,7 @@ export default function KanbanOrders({
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${isActive ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                className={`min-h-11 rounded-full px-3 py-2 text-sm font-semibold transition ${isActive ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
               >
                 {tab.label}
                 <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] ${isActive ? 'bg-slate-950/20 text-slate-950' : tab.badgeClass}`}>
@@ -144,7 +144,7 @@ export default function KanbanOrders({
               const delayBadge = getDelayBadge(order.created_at);
 
               return (
-                <div key={order.id} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 shadow-sm">
+                <div key={order.id} className="min-w-0 rounded-2xl border border-slate-800 bg-slate-950/70 p-4 shadow-sm">
                   <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -156,22 +156,22 @@ export default function KanbanOrders({
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-400">
                         <span>{order.cliente_telefono}</span>
                       </div>
-                      <p className="mt-1 text-xs text-slate-300">📍 {order.cliente_direccion || 'Retiro'}</p>
-                      {order.notas ? <p className="mt-1 inline-block rounded border border-amber-900/50 bg-amber-950/30 px-2 py-1 text-xs font-medium text-amber-400">📝 Nota: {order.notas}</p> : null}
+                      <p className="mt-1 break-words text-xs text-slate-300">📍 {order.cliente_direccion || 'Retiro'}</p>
+                      {order.notas ? <p className="mt-1 inline-block max-w-full whitespace-normal break-words rounded border border-amber-900/50 bg-amber-950/30 px-2 py-1 text-xs font-medium text-amber-400">📝 Nota: {order.notas}</p> : null}
                       <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-300">
                         <span className="rounded-full bg-slate-800 px-2 py-1">Total {formatCurrency(order.total)}</span>
                         <span className="rounded-full bg-slate-800 px-2 py-1">{order.items?.length || 0} productos</span>
                         {order.repartidor_nombre ? <span className="rounded-full bg-cyan-500/10 px-2 py-1 text-cyan-300">{order.repartidor_nombre}</span> : null}
                       </div>
 
-                      <div className="mt-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-2">
+                      <div className="mt-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3">
                         <div className="mb-2 flex items-center justify-between">
                           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Detalle</p>
                           <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
                             {order.items?.length || 0} {order.items?.length === 1 ? 'ítem' : 'ítems'}
                           </span>
                         </div>
-                        <div className="max-h-56 space-y-2.5 overflow-y-auto pr-1">
+                        <div className="space-y-2.5">
                           {order.items?.length ? order.items.map((it, i) => {
                             const imageUrl = (it as any).imagen_url || (it as any).imagen || (it as any).foto || (it as any).img || (it as any).producto?.imagen_url || (it as any).producto?.imagen || (it as any).producto?.foto || null;
                             const notes = (it as any).notas || (it as any).observaciones || null;
@@ -179,7 +179,7 @@ export default function KanbanOrders({
                             const description = (it as any).descripcion || (it as any).producto?.descripcion || null;
                             const quantity = (it as any).cantidad || 1;
                             return (
-                              <div key={`${order.id}-${i}`} className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
+                              <div key={`${order.id}-${i}`} className="flex min-w-0 items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
                                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-500/15 text-lg font-black text-cyan-200 shadow-[0_0_18px_rgba(34,211,238,0.18)]">
                                   {quantity}x
                                 </div>
@@ -195,16 +195,16 @@ export default function KanbanOrders({
                                   />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-semibold leading-tight text-white">{name}</p>
+                                  <p className="break-words text-sm font-bold leading-snug text-white">{name}</p>
                                   {description && (
-                                    <p className="text-xs text-gray-400 font-normal mt-1 max-w-md leading-normal italic">
+                                    <p className="mt-1 max-w-full whitespace-normal break-words text-xs font-normal leading-normal text-gray-400 italic">
                                       {description}
                                     </p>
                                   )}
                                   {notes ? (
-                                    <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
+                                    <div className="mt-1 inline-flex max-w-full items-start gap-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
                                       <span>⚠️</span>
-                                      <span>{notes}</span>
+                                      <span className="whitespace-normal break-words">{notes}</span>
                                     </div>
                                   ) : null}
                                 </div>
@@ -224,7 +224,7 @@ export default function KanbanOrders({
                         <button
                           type="button"
                           onClick={() => void handleAdvanceStatus(order, 'en_preparacion')}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-cyan-500"
+                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-cyan-500"
                         >
                           <ArrowRight className="h-4 w-4" />
                           Enviar a Cocina
@@ -242,7 +242,7 @@ export default function KanbanOrders({
                                 void handleAssignAndSend(order, value);
                               }
                             }}
-                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none"
+                            className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none"
                           >
                             <option value="">Asignar repartidor</option>
                             {repartidores.map((driver) => (
@@ -252,7 +252,7 @@ export default function KanbanOrders({
                           <button
                             type="button"
                             onClick={() => void handleQuickAssign(order)}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+                            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
                           >
                             <Truck className="h-4 w-4" />
                             Asignar delivery rápido
