@@ -1,4 +1,4 @@
-export type EstadoPedido = 'pendiente' | 'en_preparacion' | 'en_camino' | 'completado' | 'entregado';
+export type EstadoPedido = 'pendiente' | 'en_preparacion' | 'en_camino' | 'completado' | 'entregado' | 'cancelado';
 
 export interface TiendaConfig {
   id: string;
