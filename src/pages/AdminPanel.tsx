@@ -1826,16 +1826,25 @@ export default function AdminPanel() {
             </div>
           ) : null}
 
-<div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
-              <button onClick={() => toggleSection('pedidos')} className="flex w-full items-center justify-between px-4 py-4 text-left text-white">
-                <span className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign className="h-4 w-4 text-cyan-400" />📦 Flujo de pedidos</span>
-                {expanded['pedidos'] ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-              </button>
-              {expanded['pedidos'] ? <div className="border-t border-slate-800 px-4 py-4"><KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} /></div> : null}
-            </div>
+          <p className="mt-6 mb-2 text-xs text-slate-400 md:hidden">Deslizá para ver las secciones →</p>
+          <div
+            aria-label="Secciones del panel de administración"
+            role="region"
+            tabIndex={0}
+            className="-mx-3 overflow-x-auto overflow-y-hidden px-3 pb-3 snap-x snap-mandatory md:mx-0 md:overflow-visible md:px-0 md:pb-0"
+          >
+            <div className="flex w-max min-w-full gap-3 md:w-auto md:flex-col">
+              <div className="w-[88vw] shrink-0 snap-start md:w-full md:shrink">
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+                  <button onClick={() => toggleSection('pedidos')} className="flex w-full items-center justify-between px-4 py-4 text-left text-white">
+                    <span className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign className="h-4 w-4 text-cyan-400" />📦 Flujo de pedidos</span>
+                    {expanded['pedidos'] ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+                  </button>
+                  {expanded['pedidos'] ? <div className="border-t border-slate-800 px-4 py-4"><KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} /></div> : null}
+                </div>
+              </div>
 
-          <div className="mt-6 space-y-3">
-            {[
+              {[
               { key: 'comercio', title: '👤 Información del comercio', icon: UserRound, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><input value={config.nombre} onChange={(e) => setConfig({ ...config, nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Nombre" /><textarea value={config.descripcion || ''} onChange={(e) => setConfig({ ...config, descripcion: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Descripción" /><input value={config.subtitulo || ''} onChange={(e) => setConfig({ ...config, subtitulo: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Subtítulo / categoría" /><input value={config.direccion || ''} onChange={(e) => setConfig({ ...config, direccion: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Dirección" /><input value={config.telefono || ''} onChange={(e) => setConfig({ ...config, telefono: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Teléfono" /><button onClick={() => void handleSaveBrandingConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'brand' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div><div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">Actualizá la identidad del comercio para que quede visible en la tienda y en la vista de delivery.</div></div> },
               { key: 'local', title: '🏪 Configuración del Local', icon: Landmark, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-950/60 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Estado del local</p><p className="mt-1 text-xs text-slate-400">Controla si los clientes pueden realizar pedidos.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, abierto: !prev.abierto }))} className={`inline-flex items-center justify-center rounded-full px-4 py-3 text-sm font-bold transition ${config.abierto ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-rose-500 text-white hover:bg-rose-400'}`} aria-pressed={Boolean(config.abierto)}>{config.abierto ? '🟢 LOCAL ABIERTO' : '🔴 LOCAL CERRADO'}</button></div><div className="grid gap-3 sm:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Hora de apertura</span><input type="time" value={config.hora_apertura || ''} onChange={(e) => setConfig((prev) => ({ ...prev, hora_apertura: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Hora de cierre</span><input type="time" value={config.hora_cierre || ''} onChange={(e) => setConfig((prev) => ({ ...prev, hora_cierre: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label></div><button type="button" onClick={() => void handleSaveStoreHours()} disabled={savingConfigSection === 'hours'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'hours' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Horarios'}</button></div> },
               { key: 'puntos', title: '🎮 Club de Puntos', icon: Sparkles, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Centro de control del juego</p><p className="mt-1 text-xs text-slate-400">Premiá la fidelidad de tus clientes con cada pedido entregado.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, puntos_juego_activo: !prev.puntos_juego_activo }))} className={`rounded-full px-4 py-3 text-sm font-bold transition ${config.puntos_juego_activo ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`} aria-pressed={Boolean(config.puntos_juego_activo)}>{config.puntos_juego_activo ? '🟢 JUEGO ACTIVO' : '⚪ JUEGO INACTIVO'}</button></div><div className="grid gap-3 md:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Puntos requeridos para el premio</span><input type="number" min="1" step="1" value={config.puntos_requeridos ?? 100} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_requeridos: Number(e.target.value) }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Producto premio</span><select value={config.puntos_premio_producto_id || ''} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_premio_producto_id: e.target.value || null }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"><option value="">Seleccionar producto</option>{products.filter((product) => product.disponible).map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}</select></label></div><button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Club de Puntos'}</button></div> },
@@ -1846,15 +1855,18 @@ export default function AdminPanel() {
               const Icon = section.icon;
               const isOpen = expanded[section.key];
               return (
-                <div key={section.key} className="overflow-hidden rounded-[24px] border border-slate-800 bg-slate-900/70">
-                  <button onClick={() => toggleSection(section.key)} className="flex w-full items-center justify-between px-4 py-4 text-left text-white">
-                    <span className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-cyan-400" />{section.title}</span>
-                    {isOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-                  </button>
-                  {isOpen ? <div className="border-t border-slate-800 px-4 py-4">{section.content}</div> : null}
+                <div key={section.key} className="w-[88vw] shrink-0 snap-start md:w-full md:shrink">
+                  <div className="overflow-hidden rounded-[24px] border border-slate-800 bg-slate-900/70">
+                    <button onClick={() => toggleSection(section.key)} className="flex w-full items-center justify-between px-4 py-4 text-left text-white">
+                      <span className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-cyan-400" />{section.title}</span>
+                      {isOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+                    </button>
+                    {isOpen ? <div className="border-t border-slate-800 px-4 py-4">{section.content}</div> : null}
+                  </div>
                 </div>
               );
-            })}
+              })}
+          </div>
           </div>
 
           <div className="mt-6 flex justify-end">
