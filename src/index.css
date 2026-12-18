@@ -101,3 +101,25 @@ body {
     margin-bottom: 12px !important;
   }
 }
+/* ===== APP LOOK - SOLO CELU - TEMA OSCURO ===== */
+@media (max-width: 768px) {
+  body, html { overflow-x: hidden !important; width: 100% !important; }
+  body { padding-bottom: 80px !important; }
+
+  main, div[class*="max-w"] { padding-left: 12px !important; padding-right: 12px !important; }
+  div[class*="flex"][class*="gap"] { flex-wrap: wrap !important; }
+  button { min-height: 44px !important; font-size: 15px !important; white-space: normal !important; }
+  input, select, textarea { font-size: 16px !important; min-height: 44px !important; }
+
+  /* Pedidos: tabla -> tarjetas oscuras */
+  table { display: block !important; width: 100% !important; border: none !important; min-width: 0 !important; }
+  thead { display: none !important; }
+  tbody { display: flex !important; flex-direction: column !important; gap: 12px !important; }
+  tr { display: block !important; background: #0f172a !important; border-radius: 16px !important; padding: 16px !important; border: 1px solid #1e293b !important; box-shadow: 0 2px 8px rgba(0,0,0,0.3) !important; }
+  td { display: block !important; width: 100% !important; border: none !important; padding: 2px 0 !important; text-align: left !important; }
+  td button { width: 100% !important; padding: 12px !important; border-radius: 12px !important; font-size: 15px !important; margin-top: 6px !important; }
+
+  div[class*="flex"][class*="gap"] > div[class*="flex"] { flex-direction: column !important; }
+  p, span, div { overflow-wrap: break-word !important; white-space: normal !important; }
+  img { max-width: 100% !important; height: auto !important; }
+}
