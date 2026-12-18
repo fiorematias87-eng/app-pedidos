@@ -1874,6 +1874,7 @@ export default function AdminPanel() {
         </div>
       </div>
     </div>
+    <BottomNav active="inicio" onChange={(id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })} />
   );
 }
 
