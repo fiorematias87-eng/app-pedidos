@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { QRCodeSVG } from 'qrcode.react';
 import TicketComanda from '../components/admin/TicketComanda';
 import KanbanOrders from '../components/admin/KanbanOrders';
+import BottomNav from '../components/BottomNav'
 import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig } from '../types/delivery';
 
 const initialConfig: TiendaConfig = {
@@ -1872,8 +1873,10 @@ export default function AdminPanel() {
           </div>
         </div>
       </div>
+      <BottomNav active="inicio" onChange={(id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })} />
     </div>
-  );
+    );
+    
 }
 
 function formatCurrency(value: number) {
