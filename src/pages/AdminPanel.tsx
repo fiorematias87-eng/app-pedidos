@@ -60,13 +60,25 @@ type TodayMetrics = {
   pedidosHoy: number;
   ticketPromedio: number;
   paymentBreakdown: Array<{ metodo: string; count: number; total: number }>;
+  weeklySales: Array<{ date: string; day: string; total: number }>;
 };
 
 const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'metodo_pago' | 'created_at'>>): TodayMetrics => {
-  const hoyArgentina = new Date().toLocaleDateString('es-AR', { timeZone: 'America/Buenos_Aires' });
+  const dateKeyInArgentina = (value: string | Date) => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(value));
+    const year = parts.find((part) => part.type === 'year')?.value || '';
+    const month = parts.find((part) => part.type === 'month')?.value || '';
+    const day = parts.find((part) => part.type === 'day')?.value || '';
+    return `${year}-${month}-${day}`;
+  };
+  const hoyArgentina = dateKeyInArgentina(new Date());
   const pedidosDelDia = pedidos.filter((pedido) => {
-    const fechaArgentina = new Date(pedido.created_at).toLocaleDateString('es-AR', { timeZone: 'America/Buenos_Aires' });
-    return fechaArgentina === hoyArgentina && pedido.estado !== 'cancelado';
+    return dateKeyInArgentina(pedido.created_at) === hoyArgentina && pedido.estado !== 'cancelado';
   });
   const ventasHoy = pedidosDelDia.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
   const pedidosHoy = pedidosDelDia.length;
@@ -81,7 +93,26 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'met
     };
   });
 
-  return { ventasHoy, pedidosHoy, ticketPromedio, paymentBreakdown };
+  const [year, month, day] = hoyArgentina.split('-').map(Number);
+  const todayUtc = new Date(Date.UTC(year, month - 1, day, 12));
+  const weekdayOffset = (todayUtc.getUTCDay() + 6) % 7;
+  const weekStart = new Date(todayUtc.getTime() - weekdayOffset * 24 * 60 * 60 * 1000);
+  const weeklySales = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart.getTime() + index * 24 * 60 * 60 * 1000);
+    return {
+      date: date.toISOString().slice(0, 10),
+      day: new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', weekday: 'short' }).format(date).replace('.', ''),
+      total: 0,
+    };
+  });
+  const weeklyTotals = new Map(weeklySales.map((entry) => [entry.date, entry]));
+  pedidos.forEach((pedido) => {
+    if (pedido.estado === 'cancelado') return;
+    const entry = weeklyTotals.get(dateKeyInArgentina(pedido.created_at));
+    if (entry) entry.total += Number(pedido.total || 0);
+  });
+
+  return { ventasHoy, pedidosHoy, ticketPromedio, paymentBreakdown, weeklySales };
 };
 
   
@@ -415,7 +446,7 @@ export default function AdminPanel() {
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
-  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, ticketPromedio: 0, paymentBreakdown: [] });
+  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, ticketPromedio: 0, paymentBreakdown: [], weeklySales: [] });
 
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
@@ -1524,6 +1555,7 @@ export default function AdminPanel() {
   const idTienda = config?.id || tiendaInfo?.id || '';
   const urlTienda = `${window.location.origin}/`;
   const pendingOrdersCount = orders.filter((order) => order.estado === 'pendiente').length;
+  const activeRepartidores = repartidores.filter((driver) => driver.activo !== false && driver.estado !== 'inactivo');
 
   return (
     <div id="admin-dashboard" className="min-h-dvh overflow-x-clip bg-slate-100 text-slate-800">
@@ -1543,7 +1575,7 @@ export default function AdminPanel() {
         #admin-dashboard textarea,
         #admin-dashboard select { border-color: #d1d5db !important; background-color: #fff !important; color: #1f2937 !important; }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
-        #admin-dashboard [data-primary-action][data-compact-action] { min-height: 2.75rem !important; height: 2.75rem; width: 2.75rem; }
+        #admin-dashboard [data-primary-action][data-compact-action] { min-height: 3rem !important; height: 3rem; width: 4.75rem; }
         @media (max-width: 1023px) {
         #admin-dashboard { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 11rem; }
@@ -1604,19 +1636,14 @@ export default function AdminPanel() {
               </button>
             </div>
           </div>
-          <section aria-label="Resumen de hoy" className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-2 gap-2 sm:hidden">
             <article className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-800 sm:text-xs">Ventas hoy</p>
-              <p className="truncate text-lg font-extrabold text-slate-950 sm:text-2xl">{formatCurrency(ventasHoy)}</p>
-              <p className="text-[10px] font-medium text-slate-600">{pedidosHoy} pedidos hoy</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-800">Ventas hoy</p>
+              <p className="truncate text-lg font-extrabold text-slate-950">{formatCurrency(ventasHoy)}</p>
             </article>
             <article className={`min-w-0 rounded-xl border px-3 py-2 ${pendingOrdersCount ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700 sm:text-xs">Pedidos nuevos</p>
-              <p aria-live="polite" className={`text-3xl font-black leading-none sm:text-4xl ${pendingOrdersCount ? 'animate-pulse text-red-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
-            </article>
-            <article className="hidden min-w-0 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 sm:block">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-blue-800 sm:text-xs">En curso</p>
-              <p className="text-2xl font-extrabold text-slate-950">{orders.filter((order) => order.estado === 'en_preparacion' || order.estado === 'en_camino').length}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700">Nuevos</p>
+              <p aria-live="polite" className={`text-3xl font-black leading-none ${pendingOrdersCount ? 'animate-pulse text-red-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
             </article>
             <button
               type="button"
@@ -1628,11 +1655,24 @@ export default function AdminPanel() {
                 window.setTimeout(() => document.getElementById('admin-section-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
               }}
               data-primary-action
-              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-red-800 sm:col-span-1"
+              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-red-800"
             >
               <ClipboardList className="h-5 w-5" />
               VER PEDIDOS NUEVOS
             </button>
+          </div>
+          <section aria-label="Resumen operativo" className="hidden grid-cols-2 gap-3 sm:grid xl:grid-cols-4">
+            {[
+              { label: 'Pedidos Hoy', value: todayMetrics.pedidosHoy, tone: 'border-slate-200 bg-slate-50 text-slate-700' },
+              { label: 'Ventas Hoy', value: formatCurrency(todayMetrics.ventasHoy), tone: 'border-orange-200 bg-orange-50 text-orange-800' },
+              { label: 'Repartidores Activos', value: activeRepartidores.length, tone: 'border-green-200 bg-green-50 text-green-800' },
+              { label: 'En Camino', value: orders.filter((order) => order.estado === 'en_camino').length, tone: 'border-blue-200 bg-blue-50 text-blue-800' },
+            ].map((metric) => (
+              <article key={metric.label} className={`min-w-0 rounded-2xl border px-4 py-3 ${metric.tone}`}>
+                <p className="text-xs font-bold uppercase tracking-wide">{metric.label}</p>
+                <p className="mt-1 truncate text-2xl font-black leading-tight text-slate-950">{metric.value}</p>
+              </article>
+            ))}
           </section>
           </div>
 
@@ -1982,7 +2022,7 @@ export default function AdminPanel() {
                   </button>
                   {expanded['pedidos'] ? (
                     <div className="border-t border-slate-800 px-3 py-3 sm:px-4 sm:py-4">
-                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} focusNewOrdersSignal={ordersFocusSignal} />
+                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} />
                       <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 shadow-sm sm:p-4">
                         <div className="flex items-center justify-between gap-2">
                           <div>
