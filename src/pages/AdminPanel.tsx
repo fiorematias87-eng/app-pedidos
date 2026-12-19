@@ -58,12 +58,10 @@ function normalizeTiendaConfig(raw: any): TiendaConfig {
 type TodayMetrics = {
   ventasHoy: number;
   pedidosHoy: number;
-  ticketPromedio: number;
-  paymentBreakdown: Array<{ metodo: string; count: number; total: number }>;
   weeklySales: Array<{ date: string; day: string; total: number }>;
 };
 
-const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'metodo_pago' | 'created_at'>>): TodayMetrics => {
+const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'created_at'>>): TodayMetrics => {
   const dateKeyInArgentina = (value: string | Date) => {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'America/Argentina/Buenos_Aires',
@@ -82,16 +80,6 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'met
   });
   const ventasHoy = pedidosDelDia.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
   const pedidosHoy = pedidosDelDia.length;
-  const ticketPromedio = pedidosDelDia.length ? Math.round(ventasHoy / pedidosDelDia.length) : 0;
-
-  const paymentBreakdown = ['efectivo', 'transferencia'].map((metodo) => {
-    const methodOrders = pedidosDelDia.filter((pedido) => pedido.metodo_pago === metodo);
-    return {
-      metodo,
-      count: methodOrders.length,
-      total: methodOrders.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0),
-    };
-  });
 
   const [year, month, day] = hoyArgentina.split('-').map(Number);
   const todayUtc = new Date(Date.UTC(year, month - 1, day, 12));
@@ -112,7 +100,7 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'met
     if (entry) entry.total += Number(pedido.total || 0);
   });
 
-  return { ventasHoy, pedidosHoy, ticketPromedio, paymentBreakdown, weeklySales };
+  return { ventasHoy, pedidosHoy, weeklySales };
 };
 
   
@@ -177,8 +165,7 @@ function ProductSection({
   uploadingField,
   handleNuevoProductoBtn,
 }: ProductSectionProps) {
-  const [isProductsOpen, setIsProductsOpen] = useState(true);
-  const [isProductFormOpen, setIsProductFormOpen] = useState(false);
+  const [productTab, setProductTab] = useState<'list' | 'create'>('list');
   const isEditing = Boolean(editingProductId || editingProduct?.id);
   const formTitle = isEditing ? 'Editar producto' : 'Nuevo producto';
   const activeProduct = isEditing
@@ -204,7 +191,7 @@ function ProductSection({
           type="button"
           onClick={() => {
             handleNuevoProductoBtn();
-            setIsProductFormOpen(false);
+            setProductTab('list');
           }}
           className="min-h-11 shrink-0 rounded-xl border border-slate-700 px-3 text-sm text-slate-300 transition hover:bg-slate-800"
         >
@@ -268,6 +255,8 @@ function ProductSection({
         </label>
         <button
           onClick={(e) => void handleSaveProducto(e)}
+          type="button"
+          data-product-save
           className="min-h-11 w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 sm:col-span-2"
         >
           {isEditing ? 'Guardar Cambios' : '+ Crear Producto'}
@@ -277,120 +266,66 @@ function ProductSection({
   );
 
   return (
-    <div className="space-y-3">
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/50">
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button type="button" onClick={() => setProductTab('list')} className={`min-h-11 rounded-xl px-4 text-sm font-bold ${productTab === 'list' ? 'bg-orange-700 text-white' : 'bg-slate-100 text-slate-700'}`}>Mis Productos</button>
         <button
           type="button"
-          onClick={() => setIsProductsOpen((prev) => !prev)}
-          className="flex min-h-12 w-full items-center justify-between px-4 text-left text-sm font-semibold text-white transition hover:bg-slate-900"
+          onClick={() => {
+            handleNuevoProductoBtn();
+            setProductTab('create');
+          }}
+          className={`min-h-11 rounded-xl px-4 text-sm font-bold ${productTab === 'create' ? 'bg-orange-700 text-white' : 'bg-slate-100 text-slate-700'}`}
         >
-          <span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-violet-300" />Catálogo · {filteredProducts.length} productos</span>
-          <span>{isProductsOpen ? '▲' : '▼'}</span>
+          Crear Nuevo
         </button>
-        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ${isProductsOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-          <div className="min-h-0">
-            <div className="max-h-[68dvh] overflow-y-auto border-t border-slate-800">
-              <div className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/95 p-3 shadow-md shadow-slate-950/30 backdrop-blur">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-white">Productos</h2>
-                    <p className="text-xs text-slate-400">Buscá, filtrá y editá el catálogo</p>
+      </div>
+
+      {productTab === 'create' ? (
+        <div className="max-w-3xl">{productEditor}</div>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-orange-600" placeholder="Buscar producto..." />
+            <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:w-64">
+              <option value="all">Todas las categorías</option>
+              <option value="orphan">Sin categoría</option>
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.nombre}</option>)}
+            </select>
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            {filteredProducts.length === 0 ? <p className="p-5 text-sm text-slate-600">No hay productos para mostrar.</p> : filteredProducts.map((product) => {
+              const categoryName = categories.find((category) => category.id === product.categoria_id)?.nombre || 'Sin categoría';
+              return (
+                <article key={product.id} className="flex min-w-0 items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-b-0 sm:px-4">
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                    {product.imagen_url ? <img src={product.imagen_url} alt={product.nombre} className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[8px] font-semibold text-slate-500">SIN FOTO</div>}
                   </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-slate-950">{product.nombre}</p>
+                    <p className="truncate text-xs text-slate-600">{categoryName}</p>
+                  </div>
+                  <p className="shrink-0 text-sm font-extrabold text-slate-950">{formatCurrency(product.precio)}</p>
+                  <button type="button" onClick={() => void handleToggleProduct(product, !product.disponible)} className={`min-h-10 shrink-0 rounded-lg px-2 text-[10px] font-bold sm:px-3 sm:text-xs ${product.disponible ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>{product.disponible ? 'Ocultar' : 'Mostrar'}</button>
                   <button
                     type="button"
                     onClick={() => {
-                      handleNuevoProductoBtn();
-                      setIsProductFormOpen(true);
+                      setEditingProductId(product.id);
+                      setEditingProduct(product);
+                      setCurrentProductImage(product.imagen_url || null);
+                      setEditingProductFile(null);
+                      setProductTab('create');
                     }}
-                    className="min-h-11 shrink-0 rounded-xl bg-cyan-500 px-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-400"
+                    className="min-h-10 shrink-0 rounded-lg bg-blue-700 px-3 text-xs font-bold text-white"
                   >
-                    + Agregar
+                    Editar
                   </button>
-                </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-[1.3fr_0.7fr]">
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm outline-none focus:border-cyan-400"
-                    placeholder="Buscar producto..."
-                  />
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-400"
-                  >
-                    <option value="all">Todas las categorías</option>
-                    <option value="orphan">Sin categoría</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>{category.nombre}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-2 p-3">
-                {isProductFormOpen && !isEditing ? productEditor : null}
-                {filteredProducts.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/80 p-4 text-sm text-slate-400">No hay productos para mostrar.</div>
-                ) : (
-                  filteredProducts.map((product) => {
-                    const categoryName = categories.find((category) => category.id === product.categoria_id)?.nombre || 'Sin categoría';
-                    const isSelectedForEdit = isEditing && editingProductId === product.id;
-                    return (
-                      <div key={product.id} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-sm shadow-slate-950/20">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-                            {product.imagen_url ? (
-                              <img src={product.imagen_url} alt={product.nombre} className="h-full w-full object-contain" />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-[9px] uppercase text-slate-500">Sin foto</div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="break-words text-sm font-semibold text-white">{product.nombre}</p>
-                            <p className="mt-0.5 text-sm font-bold text-emerald-300">{formatCurrency(product.precio)}</p>
-                            <p className="mt-0.5 text-[11px] text-slate-500">{categoryName}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingProductId(product.id);
-                              setEditingProduct(product);
-                              setCurrentProductImage(product.imagen_url || null);
-                              setEditingProductFile(null);
-                              setIsProductFormOpen(true);
-                            }}
-                            className="min-h-11 shrink-0 rounded-xl bg-sky-500/15 px-3 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
-                          >
-                            ✏️ Editar
-                          </button>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-800/80 pt-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleProduct(product, !product.disponible)}
-                            className={`min-h-11 rounded-xl px-3 text-xs font-semibold transition ${product.disponible ? 'bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20' : 'bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'}`}
-                          >
-                            {product.disponible ? '✅ Disponible' : '🚫 Sin stock'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteProduct(product.id)}
-                            className="min-h-11 rounded-xl bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
-                          >
-                            🗑️ Eliminar
-                          </button>
-                        </div>
-                        {isSelectedForEdit && isProductFormOpen ? <div className="mt-3 border-t border-cyan-500/20 pt-3">{productEditor}</div> : null}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+                </article>
+              );
+            })}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -416,6 +351,8 @@ export default function AdminPanel() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
   const [activeAdminNav, setActiveAdminNav] = useState('inicio');
+  const [adminView, setAdminView] = useState('inicio');
+  const [productFormRevision, setProductFormRevision] = useState(0);
   const orderAudioContext = useRef<AudioContext | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
@@ -446,7 +383,7 @@ export default function AdminPanel() {
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
-  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, ticketPromedio: 0, paymentBreakdown: [], weeklySales: [] });
+  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, weeklySales: [] });
 
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
@@ -775,12 +712,6 @@ export default function AdminPanel() {
     };
   }, []);
 
-  useEffect(() => {
-    if (categories.length > 0 && !newProduct.categoria_id) {
-      setNewProduct((prev) => ({ ...prev, categoria_id: categories[0].id }));
-    }
-  }, [categories]);
-
   const playAttentionTone = () => {
     try {
       const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
@@ -819,10 +750,10 @@ export default function AdminPanel() {
     try {
       const { data, error } = await supabase
         .from('pedidos')
-        .select('id,total,estado,metodo_pago,created_at');
+        .select('id,total,estado,created_at');
 
       if (error) throw error;
-      setTodayMetrics(buildTodayMetrics((data || []) as Array<Pick<Pedido, 'estado' | 'total' | 'metodo_pago' | 'created_at'>>));
+      setTodayMetrics(buildTodayMetrics((data || []) as Array<Pick<Pedido, 'estado' | 'total' | 'created_at'>>));
     } catch (error) {
       console.error('Error cargando métricas del día:', error);
     }
@@ -830,7 +761,6 @@ export default function AdminPanel() {
 
   const ventasHoy = todayMetrics.ventasHoy;
   const pedidosHoy = todayMetrics.pedidosHoy;
-  const ticketPromedio = todayMetrics.ticketPromedio;
 
   const persistConfig = async (nextConfig: TiendaConfig) => {
     const { error } = await supabase.from('tienda_config').update(
@@ -1085,7 +1015,7 @@ export default function AdminPanel() {
         imagen_url: newProduct.imagen_url || null,
         disponible: newProduct.disponible,
       });
-      setNewProduct({ nombre: '', descripcion: '', precio: '', categoria_id: categories[0]?.id || '', imagen_url: '', disponible: true });
+      setNewProduct({ nombre: '', descripcion: '', precio: '', categoria_id: '', imagen_url: '', disponible: true });
       await fetchAdminData();
       toast.success('Producto creado con éxito ✅');
     } catch {
@@ -1252,6 +1182,8 @@ export default function AdminPanel() {
       resetFormulario();
       setEditingProductFile(null);
       await loadAllData();
+      setAdminView('productos');
+      setProductFormRevision((revision) => revision + 1);
     } catch (err: any) {
       console.error('Error guardando producto:', err);
       toast.error(`No se pudo guardar el producto: ${err.message || 'Error desconocido'}`);
@@ -1483,18 +1415,17 @@ export default function AdminPanel() {
 
   const toggleSection = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
 
-  const navigateAdminSection = (target: string, section?: string, navKey?: string) => {
-    if (navKey) setActiveAdminNav(navKey);
+  const navigateAdminSection = (view: string, section?: string, navKey?: string) => {
+    setAdminView(view);
+    setActiveAdminNav(navKey || view);
     if (section) setExpanded((previous) => ({ ...previous, [section]: true }));
     if (navKey === 'pagos-horarios') setExpanded((previous) => ({ ...previous, local: true, configuracion: true }));
     setMoreOpen(false);
-    if (target === 'repartidores') {
+    if (view === 'repartidores') {
       setShowDriverModal(true);
       return;
     }
-    window.requestAnimationFrame(() => {
-      document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCreateDriverFromModal = async () => {
@@ -1639,7 +1570,8 @@ export default function AdminPanel() {
           <div className="grid grid-cols-2 gap-2 sm:hidden">
             <article className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
               <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-800">Ventas hoy</p>
-              <p className="truncate text-lg font-extrabold text-slate-950">{formatCurrency(ventasHoy)}</p>
+              <p className="truncate text-lg font-extrabold text-slate-950">{pedidosHoy} pedidos</p>
+              <p className="truncate text-xs font-semibold text-slate-700">{formatCurrency(ventasHoy)} recaudado</p>
             </article>
             <article className={`min-w-0 rounded-xl border px-3 py-2 ${pendingOrdersCount ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700">Nuevos</p>
@@ -1648,11 +1580,11 @@ export default function AdminPanel() {
             <button
               type="button"
               onClick={() => {
+                setAdminView('pedidos');
                 setActiveAdminNav('pedidos');
                 setMoreOpen(false);
-                setExpanded((previous) => ({ ...previous, pedidos: true }));
                 setOrdersFocusSignal((previous) => previous + 1);
-                window.setTimeout(() => document.getElementById('admin-section-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               data-primary-action
               className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-red-800"
@@ -1677,14 +1609,14 @@ export default function AdminPanel() {
           </div>
 
           {showDriverModal ? (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-3">
-              <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl">
+            <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-100 px-3 py-4 sm:px-6 sm:py-6">
+              <div className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-6">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-semibold text-white">Gestión de repartidores</p>
                     <p className="text-xs text-slate-400">Agregá, revisá o borrá conductores</p>
                   </div>
-                  <button type="button" onClick={() => setShowDriverModal(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300">
+                  <button type="button" onClick={() => { setShowDriverModal(false); setAdminView('inicio'); setActiveAdminNav('inicio'); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -1943,14 +1875,14 @@ export default function AdminPanel() {
             </div>
             <nav className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
               {[
-                { id: 'inicio', label: 'Panel', icon: Home, target: 'admin-home' },
-                { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'admin-section-pedidos', section: 'pedidos' },
-                { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'admin-section-productos', section: 'productos' },
+                { id: 'inicio', label: 'Panel', icon: Home, target: 'inicio' },
+                { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'pedidos', section: 'pedidos' },
+                { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'productos', section: 'productos' },
                 { id: 'repartidores', label: 'Repartidores', icon: Truck, target: 'repartidores' },
-                { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'admin-section-puntos', section: 'puntos' },
-                { id: 'pagos-horarios', label: 'Pagos y Horarios', icon: Wallet, target: 'admin-section-local', section: 'local' },
-                { id: 'ajustes', label: 'Ajustes', icon: Settings, target: 'admin-section-configuracion', section: 'configuracion' },
-                { id: 'categorias', label: 'Categorías', icon: Tags, target: 'admin-section-categorias', section: 'categorias' },
+                { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'puntos', section: 'puntos' },
+                { id: 'pagos-horarios', label: 'Pagos y Horarios', icon: Wallet, target: 'pagos-horarios', section: 'local' },
+                { id: 'ajustes', label: 'Ajustes', icon: Settings, target: 'ajustes', section: 'comercio' },
+                { id: 'categorias', label: 'Categorías', icon: Tags, target: 'categorias', section: 'categorias' },
               ].map(({ id, label, icon: Icon, target, section }) => (
                 <button
                   key={id}
@@ -1975,12 +1907,11 @@ export default function AdminPanel() {
               <div className="absolute inset-x-2 bottom-full mb-2 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
                 {[
                   { id: 'repartidores', label: 'Repartidores y delivery', icon: Truck, target: 'repartidores' },
-                  { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'admin-section-puntos', section: 'puntos' },
-                  { id: 'pagos', label: 'Pagos y datos de cobro', icon: Wallet, target: 'admin-section-configuracion', section: 'configuracion' },
-                  { id: 'horarios', label: 'Horarios del local', icon: Clock3, target: 'admin-section-local', section: 'local' },
-                  { id: 'informacion', label: 'Información del local', icon: UserRound, target: 'admin-section-comercio', section: 'comercio' },
-                  { id: 'categorias', label: 'Categorías', icon: Tags, target: 'admin-section-categorias', section: 'categorias' },
-                  { id: 'ajustes', label: 'Ajustes y fotos', icon: Settings, target: 'admin-section-configuracion', section: 'configuracion' },
+                  { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'puntos', section: 'puntos' },
+                  { id: 'pagos-horarios', label: 'Pagos y horarios', icon: Wallet, target: 'pagos-horarios', section: 'local' },
+                  { id: 'informacion', label: 'Información del local', icon: UserRound, target: 'ajustes', section: 'comercio' },
+                  { id: 'categorias', label: 'Categorías', icon: Tags, target: 'categorias', section: 'categorias' },
+                  { id: 'ajustes', label: 'Ajustes y fotos', icon: Settings, target: 'ajustes', section: 'configuracion' },
                 ].map(({ id, label, icon: Icon, target, section }) => (
                   <button key={id} type="button" onClick={() => navigateAdminSection(target, section, id)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-orange-50">
                     <Icon className="h-4 w-4 text-slate-600" />{label}
@@ -1996,9 +1927,9 @@ export default function AdminPanel() {
             ) : null}
             <nav aria-label="Navegación principal" className="mx-auto grid max-w-xl grid-cols-4 gap-1">
               {[
-                { id: 'inicio', label: 'Inicio', icon: Home, target: 'admin-home' },
-                { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'admin-section-pedidos', section: 'pedidos' },
-                { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'admin-section-productos', section: 'productos' },
+                { id: 'inicio', label: 'Inicio', icon: Home, target: 'inicio' },
+                { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'pedidos', section: 'pedidos' },
+                { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'productos', section: 'productos' },
               ].map(({ id, label, icon: Icon, target, section }) => (
                 <button key={id} type="button" onClick={() => navigateAdminSection(target, section, id)} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold ${activeAdminNav === id ? 'bg-orange-100 text-orange-800' : 'text-slate-600'}`}>
                   <Icon className="h-4 w-4" />{label}
@@ -2010,44 +1941,18 @@ export default function AdminPanel() {
             </nav>
           </div>
 
-          <div className="mt-6 mb-2 flex items-center justify-between gap-3">
-            <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">Gestión del local</h2>
-          </div>
-          <div className="min-w-0 space-y-4">
-              <div id="admin-section-pedidos" data-admin-nav-target className="min-w-0 scroll-mt-24">
-                <div className="min-w-0 overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm sm:rounded-3xl">
-                  <button onClick={() => toggleSection('pedidos')} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-4 text-left text-white">
-                    <span className="flex items-center gap-2 text-base font-semibold"><CircleDollarSign className="h-4 w-4 text-amber-300" />📦 Flujo de pedidos</span>
-                    {expanded['pedidos'] ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-                  </button>
-                  {expanded['pedidos'] ? (
-                    <div className="border-t border-slate-800 px-3 py-3 sm:px-4 sm:py-4">
-                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} />
-                      <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 shadow-sm sm:p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-semibold text-slate-900 sm:text-base">Desglose rápido por medio de pago</p>
-                            <p className="mt-1 text-xs text-slate-500">Ticket promedio: {formatCurrency(ticketPromedio)}</p>
-                          </div>
-                          <span className="text-xs text-slate-400">Hoy</span>
-                        </div>
-                        <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3">
-                          {todayMetrics.paymentBreakdown.map((entry) => (
-                            <div key={entry.metodo} className="min-w-0 rounded-2xl border border-slate-800 bg-slate-950/70 p-3">
-                              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400 sm:text-xs sm:tracking-[0.2em]">{entry.metodo === 'efectivo' ? 'Efectivo' : 'Transferencia'}</p>
-                              <p className="mt-1 text-base font-semibold text-white sm:text-lg">{entry.count} pedidos</p>
-                              <p className="break-words text-sm text-cyan-300">{formatCurrency(entry.total)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
+          {(adminView === 'inicio' || adminView === 'pedidos') ? (
+            <section id="admin-section-pedidos" data-admin-nav-target className="mt-6 min-w-0 scroll-mt-24">
+              <div className="mb-3">
+                <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
+                <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
+              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} />
+            </section>
+          ) : null}
 
               {[
-              { key: 'productos', title: '🛍️ Gestión de productos', icon: Sparkles, content: <ProductSection categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
+              { key: 'productos', title: 'Mis Productos', icon: Sparkles, content: <ProductSection key={productFormRevision} categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
               {
                 key: 'comercio',
                 title: '👤 Información del comercio',
@@ -2090,9 +1995,12 @@ export default function AdminPanel() {
               { key: 'puntos', title: '🎮 Club de Puntos', icon: Sparkles, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Centro de control del juego</p><p className="mt-1 text-xs text-slate-400">Premiá la fidelidad de tus clientes con cada pedido entregado.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, puntos_juego_activo: !prev.puntos_juego_activo }))} className={`rounded-full px-4 py-3 text-sm font-bold transition ${config.puntos_juego_activo ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`} aria-pressed={Boolean(config.puntos_juego_activo)}>{config.puntos_juego_activo ? '🟢 JUEGO ACTIVO' : '⚪ JUEGO INACTIVO'}</button></div><div className="grid gap-3 md:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Puntos requeridos para el premio</span><input type="number" min="1" step="1" value={config.puntos_requeridos ?? 100} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_requeridos: Number(e.target.value) }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Producto premio</span><select value={config.puntos_premio_producto_id || ''} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_premio_producto_id: e.target.value || null }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"><option value="">Seleccionar producto</option>{products.filter((product) => product.disponible).map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}</select></label></div><button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Club de Puntos'}</button></div> },
               { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="min-h-11 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-11 rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-11 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar</button></div> : null}</div> },
               { key: 'configuracion', title: '⚙️ Configuración de tienda', icon: Landmark, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Logo del comercio</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('logo_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'logo_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.logo_url ? <img src={config.logo_url} alt="Preview logo" className="mt-3 h-20 w-full rounded-2xl object-cover" /> : null}</label><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Portada</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('portada_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'portada_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.portada_url ? <img src={config.portada_url} alt="Preview portada" className="mt-3 h-24 w-full rounded-2xl object-cover" /> : null}</label></div><div className="space-y-3"><input value={config.banco || ''} onChange={(e) => setConfig({ ...config, banco: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Banco" /><input value={config.titular_nombre || ''} onChange={(e) => setConfig({ ...config, titular_nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Titular" /><input value={config.titular_cuit || ''} onChange={(e) => setConfig({ ...config, titular_cuit: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CUIT / CUIL" /><input value={config.alias || ''} onChange={(e) => setConfig({ ...config, alias: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Alias" /><input value={config.cbu_cvu || ''} onChange={(e) => setConfig({ ...config, cbu_cvu: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CBU / CVU" /><button onClick={() => void handleSaveBankConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'bank' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div></div> },
-            ].map((section) => {
+            ].filter((section) => (
+              section.key === adminView
+              || (adminView === 'pagos-horarios' && (section.key === 'local' || section.key === 'configuracion'))
+              || (adminView === 'ajustes' && (section.key === 'comercio' || section.key === 'configuracion'))
+            )).map((section) => {
               const Icon = section.icon;
-              const isOpen = expanded[section.key];
               const iconTone = section.key === 'productos'
                 ? 'text-violet-300'
                 : section.key === 'comercio'
@@ -2106,19 +2014,16 @@ export default function AdminPanel() {
                         : 'text-blue-300';
               return (
                 <div key={section.key} id={`admin-section-${section.key}`} data-admin-nav-target className="min-w-0 scroll-mt-24">
-                  <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-[24px]">
-                    <button onClick={() => toggleSection(section.key)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-white sm:py-4">
-                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold leading-snug"><Icon className={`h-4 w-4 shrink-0 ${iconTone}`} /><span className="break-words">{section.title}</span></span>
-                      {isOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-                    </button>
-                    {isOpen ? <div className="border-t border-slate-800 px-4 py-4">{section.content}</div> : null}
+                  <div className="mb-4 flex items-center gap-2">
+                    <Icon className={`h-5 w-5 shrink-0 ${iconTone}`} />
+                    <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{section.title}</h2>
                   </div>
+                  <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-[24px] sm:p-5">{section.content}</div>
                 </div>
               );
               })}
-          </div>
 
-          <div className="mt-5 flex flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end">
+          {adminView === 'ajustes' ? <div className="mt-5 flex flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end">
             <div className="flex w-full max-w-xs flex-col items-center justify-center rounded-xl border border-gray-700/50 bg-gray-800/40 p-5 text-center backdrop-blur-sm sm:mt-4">
               <h3 className="text-sm font-semibold text-gray-200 mb-1">QR de tu Tienda</h3>
               <p className="text-[11px] text-gray-400 mb-4 font-normal">Pon este código en tus mesas o folletos para que los clientes hagan sus pedidos.</p>
@@ -2130,7 +2035,7 @@ export default function AdminPanel() {
               </span>
             </div>
             <button onClick={() => void handleSaveBrandingConfig()} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar cambios globales</button>
-          </div>
+          </div> : null}
         </div>
       </div>
     </div>
