@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, ImageIcon, Landmark, Loader2, LogOut, PackageCheck, Sparkles, Truck, UserRound, Wallet, Plus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, ImageIcon, Landmark, Loader2, LogOut, PackageCheck, Sparkles, Truck, UserRound, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -54,12 +54,6 @@ function normalizeTiendaConfig(raw: any): TiendaConfig {
     puntos_premio_producto_id: raw.puntos_premio_producto_id || null,
   } as TiendaConfig;
 }
-
-const metricCards = [
-  { title: 'Ventas hoy', icon: CircleDollarSign },
-  { title: 'Pedidos', icon: ClipboardList },
-  { title: 'Ticket promedio', icon: Wallet },
-];
 
 type TodayMetrics = {
   ventasHoy: number;
@@ -397,7 +391,6 @@ export default function AdminPanel() {
     categorias: false,
     configuracion: false,
   });
-  const sectionsCarouselRef = useRef<HTMLDivElement>(null);
   const [activeSectionSlide, setActiveSectionSlide] = useState(0);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -1493,8 +1486,25 @@ export default function AdminPanel() {
   const urlTienda = `${window.location.origin}/`;
 
   return (
-    <div className="min-h-dvh bg-[#020617] text-slate-100">
+    <div id="admin-dashboard" className="min-h-dvh overflow-x-hidden bg-slate-100 text-slate-800">
       <style>{`
+        #admin-dashboard { color: #1f2937; }
+        #admin-dashboard [class*="bg-slate-950"],
+        #admin-dashboard [class*="bg-slate-900"],
+        #admin-dashboard [class*="bg-slate-800"] { background-color: #fff !important; }
+        #admin-dashboard [class*="border-slate-"] { border-color: #e5e7eb !important; }
+        #admin-dashboard [class*="text-white"] { color: #1f2937 !important; }
+        #admin-dashboard [class*="text-slate-200"],
+        #admin-dashboard [class*="text-slate-300"],
+        #admin-dashboard [class*="text-slate-400"] { color: #4b5563 !important; }
+        #admin-dashboard button { min-height: 48px; }
+        #admin-dashboard input,
+        #admin-dashboard textarea,
+        #admin-dashboard select { border-color: #d1d5db !important; background-color: #fff !important; color: #1f2937 !important; }
+        #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 6rem; }
+        @media (max-width: 767px) {
+          #admin-dashboard { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+        }
         @media screen {
           .print-only { display: none; }
         }
@@ -1520,18 +1530,18 @@ export default function AdminPanel() {
           button, a, input, select, textarea, nav, header, footer, .rounded-[32px], .border, .bg-[#07111f] { display: none !important; }
         }
       `}</style>
-      <div className="mx-auto max-w-6xl px-2 py-2 sm:px-6 sm:py-4 lg:px-8">
-        <div className="rounded-3xl border border-cyan-950/70 bg-[#07111f] p-3 shadow-[0_16px_48px_rgba(2,6,23,0.45)] sm:rounded-[32px] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+      <div className="mx-auto w-full max-w-7xl min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:px-8">
+        <div className="min-w-0 rounded-3xl border border-orange-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:rounded-[32px] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
             <div>
-              <p className="text-sm uppercase tracking-[0.3em] text-cyan-400">Panel de administración</p>
-              <h1 className="mt-1 text-2xl font-semibold text-white">{config.nombre || 'Lo de Fiore'} • Centro de control</h1>
+              <p className="text-sm font-bold uppercase tracking-[0.2em] text-orange-600">Panel de administración</p>
+              <h1 className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{config.nombre || 'Lo de Fiore'} · Centro de control</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-orange-50"
               >
                 <span className="text-lg">📜</span>
                 Gestión de Pedidos
@@ -1539,19 +1549,19 @@ export default function AdminPanel() {
               <button
                 type="button"
                 onClick={() => setShowDriverModal(true)}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-orange-50"
               >
                 <Truck className="h-4 w-4 text-cyan-400" />
                 Repartidores
               </button>
-              <div className={`flex min-h-11 items-center gap-2 rounded-full border border-slate-700 px-3 py-2 ${pulse ? 'bg-amber-500/10' : 'bg-slate-900'}`}>
+              <div className={`flex min-h-12 items-center gap-2 rounded-full border border-slate-200 px-4 py-2 shadow-sm ${pulse ? 'bg-amber-50' : 'bg-white'}`}>
                 <BellRing className="h-4 w-4 text-amber-400" />
                 <span className="text-sm text-slate-300">Actualización en vivo</span>
               </div>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-red-900/60 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-500/20"
+                className="flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
               >
                 <LogOut className="h-4 w-4" />
                 Cerrar sesión
@@ -1819,33 +1829,50 @@ export default function AdminPanel() {
             </div>
           ) : null}
 
-          <div className="mt-4 mb-2 flex items-center justify-between gap-3 sm:mt-6">
-            <h2 className="text-lg font-semibold text-white sm:text-xl">Secciones del panel</h2>
-            <p className="text-xs text-slate-400">Deslizá para ver más →</p>
+          <nav aria-label="Navegación principal del panel" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur md:sticky md:inset-x-auto md:top-0 md:bottom-auto md:z-30 md:mt-4 md:rounded-2xl md:border md:border-slate-200 md:p-2">
+            <div className="mx-auto grid max-w-xl grid-cols-4 gap-1 md:max-w-none">
+              {[
+                { label: 'Inicio', icon: CircleDollarSign, target: 'admin-dashboard', index: 0 },
+                { label: 'Pedidos', icon: ClipboardList, target: 'admin-section-pedidos', index: 1 },
+                { label: 'Productos', icon: Sparkles, target: 'admin-section-productos', index: 2 },
+                { label: 'Ajustes', icon: Landmark, target: 'admin-section-local', index: 3 },
+              ].map(({ label, icon: Icon, target, index }) => (
+                <button
+                  key={target}
+                  type="button"
+                  onClick={() => {
+                    setActiveSectionSlide(index);
+                    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  aria-current={activeSectionSlide === index ? 'page' : undefined}
+                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition md:flex-row md:gap-2 md:px-4 md:text-sm ${activeSectionSlide === index ? 'bg-orange-50 text-orange-700' : 'text-slate-600 hover:bg-slate-50'}`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </nav>
+
+          <section aria-label="Resumen de hoy" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[
+              { label: 'Ventas hoy', value: formatCurrency(ventasHoy), icon: CircleDollarSign, tone: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+              { label: 'Pedidos pendientes', value: orders.filter((order) => order.estado === 'pendiente').length, icon: ClipboardList, tone: 'border-amber-200 bg-amber-50 text-amber-700' },
+              { label: 'Pedidos en curso', value: orders.filter((order) => order.estado === 'en_preparacion' || order.estado === 'en_camino').length, icon: Truck, tone: 'border-sky-200 bg-sky-50 text-sky-700' },
+            ].map(({ label, value, icon: Icon, tone }) => (
+              <article key={label} className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${tone}`}>
+                <div className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-5 w-5" />{label}</div>
+                <p className="mt-3 break-words text-3xl font-extrabold leading-tight text-slate-900">{value}</p>
+              </article>
+            ))}
+          </section>
+
+          <div className="mt-6 mb-2 flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">Gestión del local</h2>
           </div>
-          <div
-            ref={sectionsCarouselRef}
-            aria-label="Secciones del panel de administración"
-            role="region"
-            tabIndex={0}
-            onScroll={(event) => {
-              const carousel = event.currentTarget;
-              const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-carousel-slide]'));
-              const start = carousel.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(carousel).paddingLeft || '0');
-              const closestSlide = slides.reduce(
-                (closest, slide, index) => {
-                  const distance = Math.abs(slide.getBoundingClientRect().left - start);
-                  return distance < closest.distance ? { index, distance } : closest;
-                },
-                { index: 0, distance: Number.POSITIVE_INFINITY }
-              );
-              setActiveSectionSlide(closestSlide.index);
-            }}
-            className="-mx-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pb-2 snap-x snap-mandatory scroll-smooth md:mx-0 md:overflow-visible md:px-0 md:pb-0 md:snap-none"
-          >
-            <div className="flex w-full items-start gap-3 md:flex-col">
-              <div data-carousel-slide className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
-                <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-sm">
+          <div className="min-w-0 space-y-4">
+              <div id="admin-section-pedidos" data-admin-nav-target className="min-w-0 scroll-mt-24">
+                <div className="min-w-0 overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm sm:rounded-3xl">
                   <button onClick={() => toggleSection('pedidos')} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-4 text-left text-white">
                     <span className="flex items-center gap-2 text-base font-semibold"><CircleDollarSign className="h-4 w-4 text-amber-300" />📦 Flujo de pedidos</span>
                     {expanded['pedidos'] ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
@@ -1853,26 +1880,12 @@ export default function AdminPanel() {
                   {expanded['pedidos'] ? (
                     <div className="border-t border-slate-800 px-3 py-3 sm:px-4 sm:py-4">
                       <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} />
-                      <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3">
-                        {metricCards.map((card) => {
-                          const Icon = card.icon;
-                          const value = card.title === 'Ventas hoy' ? formatCurrency(ventasHoy) : card.title === 'Pedidos' ? pedidosHoy : formatCurrency(ticketPromedio);
-                          const tone = card.title === 'Ventas hoy'
-                            ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300'
-                            : card.title === 'Pedidos'
-                              ? 'border-cyan-500/25 bg-cyan-500/5 text-cyan-300'
-                              : 'border-violet-500/25 bg-violet-500/5 text-violet-300';
-                          return (
-                            <div key={card.title} className={`min-w-0 rounded-2xl border p-3 shadow-sm sm:p-4 ${tone}`}>
-                              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2"><Icon className="h-4 w-4 shrink-0" /><span className="text-[11px] leading-tight sm:text-sm">{card.title}</span></div>
-                              <p className="mt-2 break-words text-base font-bold leading-tight text-white sm:mt-3 sm:text-2xl">{value}</p>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-sm sm:p-4">
+                      <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 shadow-sm sm:p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-white sm:text-base">Desglose rápido por medio de pago</p>
+                          <div>
+                            <p className="text-sm font-semibold text-slate-900 sm:text-base">Desglose rápido por medio de pago</p>
+                            <p className="mt-1 text-xs text-slate-500">Ticket promedio: {formatCurrency(ticketPromedio)}</p>
+                          </div>
                           <span className="text-xs text-slate-400">Hoy</span>
                         </div>
                         <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3">
@@ -1949,8 +1962,8 @@ export default function AdminPanel() {
                         ? 'text-orange-300'
                         : 'text-blue-300';
               return (
-                <div key={section.key} data-carousel-slide className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
-                  <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-sm sm:rounded-[24px]">
+                <div key={section.key} id={`admin-section-${section.key}`} data-admin-nav-target className="min-w-0 scroll-mt-24">
+                  <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-[24px]">
                     <button onClick={() => toggleSection(section.key)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-white sm:py-4">
                       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold leading-snug"><Icon className={`h-4 w-4 shrink-0 ${iconTone}`} /><span className="break-words">{section.title}</span></span>
                       {isOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
@@ -1961,24 +1974,6 @@ export default function AdminPanel() {
               );
               })}
           </div>
-          </div>
-          <nav aria-label="Navegar secciones del panel" className="mt-1 flex justify-center md:hidden">
-            {['Flujo de pedidos', 'Productos', 'Información del comercio', 'Configuración del local', 'Club de puntos', 'Categorías', 'Configuración de tienda'].map((label, index) => (
-              <button
-                key={label}
-                type="button"
-                aria-label={`Ir a ${label}`}
-                aria-current={activeSectionSlide === index ? 'true' : undefined}
-                onClick={() => {
-                  setActiveSectionSlide(index);
-                  sectionsCarouselRef.current?.querySelectorAll<HTMLElement>('[data-carousel-slide]')[index]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
-                }}
-                className="flex h-11 w-9 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-              >
-                <span className={`h-2 rounded-full transition-all duration-300 ${activeSectionSlide === index ? 'w-5 bg-cyan-300' : 'w-2 bg-slate-600 hover:bg-cyan-400'}`} />
-              </button>
-            ))}
-          </nav>
 
           <div className="mt-5 flex flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end">
             <div className="flex w-full max-w-xs flex-col items-center justify-center rounded-xl border border-gray-700/50 bg-gray-800/40 p-5 text-center backdrop-blur-sm sm:mt-4">

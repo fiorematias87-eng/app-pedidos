@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Clock3, RotateCcw, Truck, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Pedido, Repartidor } from '../../types/delivery';
@@ -38,8 +38,6 @@ export default function KanbanOrders({
   setAssignDriverSelection,
 }: KanbanOrdersProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('nuevos');
-  const [activeOrderIndex, setActiveOrderIndex] = useState(0);
-  const carouselRef = useRef<HTMLDivElement>(null);
 
   const getDelayBadge = (createdAt: string) => {
     const minutes = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000));
@@ -106,27 +104,12 @@ export default function KanbanOrders({
     return [...orders.filter(activeConfig.filter)].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [activeTab, orders, tabs]);
 
-  useEffect(() => {
-    setActiveOrderIndex((index) => Math.min(index, Math.max(visibleOrders.length - 1, 0)));
-  }, [visibleOrders.length]);
-
   const isKitchenTab = activeTab === 'cocina';
   const isHistoryTab = activeTab === 'historial';
-  const scrollToOrder = (index: number) => {
-    const carousel = carouselRef.current;
-    const card = carousel?.querySelectorAll<HTMLElement>('[data-order-card]')[index];
-    if (!carousel || !card) return;
-    const cardLeft = card.getBoundingClientRect().left - carousel.getBoundingClientRect().left + carousel.scrollLeft;
-    carousel.scrollTo({
-      left: cardLeft - (carousel.clientWidth - card.offsetWidth) / 2,
-      behavior: 'smooth',
-    });
-    setActiveOrderIndex(index);
-  };
 
   return (
     <div className="space-y-3">
-      <div className="sticky top-0 z-20 rounded-2xl border border-slate-800 bg-slate-950/95 p-2.5 shadow-lg shadow-slate-950/30 backdrop-blur sm:p-3">
+      <div className="sticky top-16 z-20 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-sm backdrop-blur sm:p-3">
         <div className="flex gap-2 overflow-x-auto pb-0.5">
           {tabs.map((tab) => {
             const count = orders.filter(tab.filter).length;
@@ -134,7 +117,7 @@ export default function KanbanOrders({
             const activeTone = tab.key === 'nuevos'
               ? 'bg-amber-400 text-slate-950'
               : tab.key === 'cocina'
-                ? 'bg-cyan-400 text-slate-950'
+                ? 'bg-orange-500 text-white'
                 : tab.key === 'camino'
                   ? 'bg-sky-400 text-slate-950'
                   : tab.key === 'completados'
@@ -146,8 +129,6 @@ export default function KanbanOrders({
                 type="button"
                 onClick={() => {
                   setActiveTab(tab.key);
-                  setActiveOrderIndex(0);
-                  if (carouselRef.current) carouselRef.current.scrollLeft = 0;
                 }}
                 className={`min-h-11 shrink-0 rounded-full px-3 py-2 text-sm font-semibold transition ${isActive ? activeTone : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
               >
@@ -169,42 +150,10 @@ export default function KanbanOrders({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3 px-1">
-              <p className="text-sm font-semibold text-slate-200">Pedido {Math.min(activeOrderIndex + 1, visibleOrders.length)} de {visibleOrders.length}</p>
-              <div className="flex items-center gap-1.5" aria-label="Indicadores de pedidos">
-                {visibleOrders.map((order, index) => (
-                  <button
-                    key={order.id}
-                    type="button"
-                    aria-label={`Ver pedido ${index + 1}`}
-                    aria-current={Math.min(activeOrderIndex, visibleOrders.length - 1) === index ? 'true' : undefined}
-                    onClick={() => scrollToOrder(index)}
-                    className="flex h-8 min-w-5 items-center justify-center"
-                  >
-                    <span className={`h-1.5 rounded-full transition-all duration-300 ${Math.min(activeOrderIndex, visibleOrders.length - 1) === index ? 'w-5 bg-cyan-300' : 'w-1.5 bg-slate-600'}`} />
-                  </button>
-                ))}
-              </div>
+              <p className="text-sm font-semibold text-slate-700">{visibleOrders.length} {visibleOrders.length === 1 ? 'pedido' : 'pedidos'}</p>
             </div>
 
-            <div
-              ref={carouselRef}
-              onScroll={(event) => {
-                const container = event.currentTarget;
-                const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-order-card]'));
-                const viewportCenter = container.scrollLeft + container.clientWidth / 2;
-                const nearestIndex = cards.reduce(
-                  (nearest, card, index) => {
-                    const cardCenter = container.scrollLeft + card.getBoundingClientRect().left - container.getBoundingClientRect().left + card.offsetWidth / 2;
-                    const distance = Math.abs(cardCenter - viewportCenter);
-                    return distance < nearest.distance ? { index, distance } : nearest;
-                  },
-                  { index: 0, distance: Number.POSITIVE_INFINITY }
-                );
-                setActiveOrderIndex(nearestIndex.index);
-              }}
-              className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 scroll-smooth"
-              style={{ scrollbarWidth: 'none' }}
-            >
+            <div className="space-y-4">
               <AnimatePresence initial={false} mode="popLayout">
                 {visibleOrders.map((order) => {
               const selectedDriver = order.repartidor_id || assignDriverSelection[order.id] || '';
@@ -222,21 +171,23 @@ export default function KanbanOrders({
                       ? 'Cancelado'
                       : 'Entregado';
               const statusTone = statusValue === 'pendiente'
-                ? 'border-slate-800 bg-amber-500/5 border-t-amber-400'
+                ? 'border-amber-200 bg-amber-50 border-l-amber-400'
                 : statusValue === 'en_preparacion'
-                  ? 'border-slate-800 bg-cyan-500/5 border-t-cyan-400'
+                  ? 'border-orange-200 bg-orange-50 border-l-orange-400'
                   : statusValue === 'cancelado'
-                    ? 'border-slate-800 bg-rose-500/5 border-t-rose-400'
+                    ? 'border-rose-200 bg-rose-50 border-l-rose-400'
                     : statusValue === 'en_camino'
-                      ? 'border-slate-800 bg-sky-500/5 border-t-sky-400'
-                      : 'border-slate-800 bg-emerald-500/5 border-t-emerald-400';
+                      ? 'border-sky-200 bg-sky-50 border-l-sky-400'
+                      : 'border-emerald-200 bg-emerald-50 border-l-emerald-400';
               const statusBadgeTone = statusValue === 'pendiente'
                 ? 'border-amber-400/30 bg-amber-400/10 text-amber-200'
                 : statusValue === 'en_preparacion'
-                  ? 'border-cyan-400/30 bg-cyan-400/10 text-cyan-200'
+                  ? 'border-orange-400/30 bg-orange-400/10 text-orange-700'
                   : statusValue === 'cancelado'
                     ? 'border-rose-400/30 bg-rose-400/10 text-rose-200'
-                    : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200';
+                    : statusValue === 'en_camino'
+                      ? 'border-sky-400/30 bg-sky-400/10 text-sky-700'
+                      : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200';
               const primaryAction = isPending
                 ? { label: 'Pasar a Cocina', run: () => handleAdvanceStatus(order, 'en_preparacion') }
                 : isInKitchen
@@ -257,7 +208,7 @@ export default function KanbanOrders({
                   exit={{ opacity: 0, x: -56 }}
                   transition={{ type: 'spring', stiffness: 320, damping: 30, opacity: { duration: 0.18 } }}
                   whileTap={{ scale: 0.995 }}
-                  className={`relative min-w-0 flex-[0_0_90%] snap-center overflow-hidden rounded-2xl border border-t-2 bg-slate-950/90 p-4 shadow-xl shadow-slate-950/30 transition-colors sm:flex-[0_0_min(90%,560px)] ${statusTone}`}
+                  className={`relative w-full min-w-0 overflow-hidden rounded-2xl border border-l-4 bg-white p-4 shadow-sm shadow-slate-900/5 transition-colors sm:p-5 ${statusTone}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
