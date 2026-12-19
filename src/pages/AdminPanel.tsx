@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, ImageIcon, Landmark, Loader2, LogOut, PackageCheck, Sparkles, Truck, UserRound, Plus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Settings, Sparkles, Tags, Truck, UserRound, Wallet, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -382,6 +382,10 @@ export default function AdminPanel() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedTicketOrder, setSelectedTicketOrder] = useState<Pedido | null>(null);
   const [pulse, setPulse] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
+  const [activeAdminNav, setActiveAdminNav] = useState('inicio');
+  const orderAudioContext = useRef<AudioContext | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
     productos: true,
@@ -391,7 +395,6 @@ export default function AdminPanel() {
     categorias: false,
     configuracion: false,
   });
-  const [activeSectionSlide, setActiveSectionSlide] = useState(0);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [newCategory, setNewCategory] = useState('');
@@ -417,6 +420,22 @@ export default function AdminPanel() {
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
   }, [config.nombre]);
+
+  useEffect(() => {
+    const unlockAlerts = () => {
+      const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextConstructor) return;
+      orderAudioContext.current ||= new AudioContextConstructor();
+      if (orderAudioContext.current.state === 'suspended') void orderAudioContext.current.resume();
+    };
+    window.addEventListener('pointerdown', unlockAlerts, { once: true });
+    window.addEventListener('keydown', unlockAlerts, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAlerts);
+      window.removeEventListener('keydown', unlockAlerts);
+      void orderAudioContext.current?.close();
+    };
+  }, []);
 
   const fetchStoreConfig = async () => {
     const { data, error } = await supabase.from('tienda_config').select('id,nombre,descripcion,subtitulo,direccion,telefono,logo_url,portada_url,banco,titular_nombre,titular_cuit,cbu_cvu,alias,abierto,hora_apertura,hora_cierre,puntos_juego_activo,puntos_requeridos,puntos_premio_producto_id').eq('id', 'store').single();
@@ -667,6 +686,10 @@ export default function AdminPanel() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, async (payload) => {
         // eslint-disable-next-line no-console
         console.log('[REALTIME][pedidos_realtime]', payload);
+        if (payload.eventType === 'INSERT' && (payload.new as Pedido).estado === 'pendiente') {
+          playAttentionTone();
+          if ('vibrate' in navigator) navigator.vibrate?.([180, 90, 180]);
+        }
         await refreshOrders();
         await loadTodayMetrics();
         setPulse(true);
@@ -729,8 +752,11 @@ export default function AdminPanel() {
 
   const playAttentionTone = () => {
     try {
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioContext();
+      const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextConstructor) return;
+      const ctx = orderAudioContext.current || new AudioContextConstructor();
+      orderAudioContext.current = ctx;
+      if (ctx.state === 'suspended') void ctx.resume();
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
       oscillator.type = 'sine';
@@ -740,7 +766,6 @@ export default function AdminPanel() {
       gain.connect(ctx.destination);
       oscillator.start();
       oscillator.stop(ctx.currentTime + 0.15);
-      oscillator.onended = () => ctx.close();
     } catch {
       // No audio support
     }
@@ -1427,6 +1452,20 @@ export default function AdminPanel() {
 
   const toggleSection = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
 
+  const navigateAdminSection = (target: string, section?: string, navKey?: string) => {
+    if (navKey) setActiveAdminNav(navKey);
+    if (section) setExpanded((previous) => ({ ...previous, [section]: true }));
+    if (navKey === 'pagos-horarios') setExpanded((previous) => ({ ...previous, local: true, configuracion: true }));
+    setMoreOpen(false);
+    if (target === 'repartidores') {
+      setShowDriverModal(true);
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const handleCreateDriverFromModal = async () => {
     const nombre = driverForm.nombre.trim();
     const telefono = driverForm.telefono.trim();
@@ -1484,9 +1523,10 @@ export default function AdminPanel() {
   const tiendaInfo = config;
   const idTienda = config?.id || tiendaInfo?.id || '';
   const urlTienda = `${window.location.origin}/`;
+  const pendingOrdersCount = orders.filter((order) => order.estado === 'pendiente').length;
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh overflow-x-hidden bg-slate-100 text-slate-800">
+    <div id="admin-dashboard" className="min-h-dvh overflow-x-clip bg-slate-100 text-slate-800">
       <style>{`
         #admin-dashboard { color: #1f2937; }
         #admin-dashboard [class*="bg-slate-950"],
@@ -1494,6 +1534,7 @@ export default function AdminPanel() {
         #admin-dashboard [class*="bg-slate-800"] { background-color: #fff !important; }
         #admin-dashboard [class*="border-slate-"] { border-color: #e5e7eb !important; }
         #admin-dashboard [class*="text-white"] { color: #1f2937 !important; }
+        #admin-dashboard [class*="text-white"][class*="bg-"]:not([class*="bg-slate-950"]):not([class*="bg-slate-900"]):not([class*="bg-slate-800"]) { color: #fff !important; }
         #admin-dashboard [class*="text-slate-200"],
         #admin-dashboard [class*="text-slate-300"],
         #admin-dashboard [class*="text-slate-400"] { color: #4b5563 !important; }
@@ -1501,9 +1542,11 @@ export default function AdminPanel() {
         #admin-dashboard input,
         #admin-dashboard textarea,
         #admin-dashboard select { border-color: #d1d5db !important; background-color: #fff !important; color: #1f2937 !important; }
-        #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 6rem; }
-        @media (max-width: 767px) {
-          #admin-dashboard { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+        #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
+        #admin-dashboard [data-primary-action][data-compact-action] { min-height: 2.75rem !important; height: 2.75rem; width: 2.75rem; }
+        @media (max-width: 1023px) {
+        #admin-dashboard { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+        #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 11rem; }
         }
         @media screen {
           .print-only { display: none; }
@@ -1530,43 +1573,67 @@ export default function AdminPanel() {
           button, a, input, select, textarea, nav, header, footer, .rounded-[32px], .border, .bg-[#07111f] { display: none !important; }
         }
       `}</style>
-      <div className="mx-auto w-full max-w-7xl min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:px-8">
+      <div className="w-full max-w-none min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:py-5 lg:pr-8 lg:pl-64">
         <div className="min-w-0 rounded-3xl border border-orange-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:rounded-[32px] sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+          <div id="admin-home" className="sticky top-0 z-30 -mx-4 -mt-4 border-b border-slate-200 bg-white/95 px-4 pb-3 pt-3 backdrop-blur sm:-mx-7 sm:-mt-7 sm:px-7 sm:pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
             <div>
-              <p className="text-sm font-bold uppercase tracking-[0.2em] text-orange-600">Panel de administración</p>
-              <h1 className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{config.nombre || 'Lo de Fiore'} · Centro de control</h1>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-700">Panel de administración</p>
+              <h1 className="mt-1 break-words text-lg font-bold text-slate-950 sm:text-2xl">{config.nombre || 'Lo de Fiore'} · Centro de control</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
-                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-orange-50"
+                className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-orange-50 sm:flex"
               >
                 <span className="text-lg">📜</span>
                 Gestión de Pedidos
               </button>
-              <button
-                type="button"
-                onClick={() => setShowDriverModal(true)}
-                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-orange-50"
-              >
-                <Truck className="h-4 w-4 text-cyan-400" />
-                Repartidores
-              </button>
               <div className={`flex min-h-12 items-center gap-2 rounded-full border border-slate-200 px-4 py-2 shadow-sm ${pulse ? 'bg-amber-50' : 'bg-white'}`}>
-                <BellRing className="h-4 w-4 text-amber-400" />
-                <span className="text-sm text-slate-300">Actualización en vivo</span>
+                <BellRing className="h-4 w-4 text-amber-600" />
+                <span className="text-sm font-medium text-slate-700">En vivo</span>
               </div>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                className="hidden items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 sm:flex"
               >
                 <LogOut className="h-4 w-4" />
                 Cerrar sesión
               </button>
             </div>
+          </div>
+          <section aria-label="Resumen de hoy" className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <article className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-800 sm:text-xs">Ventas hoy</p>
+              <p className="truncate text-lg font-extrabold text-slate-950 sm:text-2xl">{formatCurrency(ventasHoy)}</p>
+              <p className="text-[10px] font-medium text-slate-600">{pedidosHoy} pedidos hoy</p>
+            </article>
+            <article className={`min-w-0 rounded-xl border px-3 py-2 ${pendingOrdersCount ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700 sm:text-xs">Pedidos nuevos</p>
+              <p aria-live="polite" className={`text-3xl font-black leading-none sm:text-4xl ${pendingOrdersCount ? 'animate-pulse text-red-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
+            </article>
+            <article className="hidden min-w-0 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 sm:block">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-blue-800 sm:text-xs">En curso</p>
+              <p className="text-2xl font-extrabold text-slate-950">{orders.filter((order) => order.estado === 'en_preparacion' || order.estado === 'en_camino').length}</p>
+            </article>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveAdminNav('pedidos');
+                setMoreOpen(false);
+                setExpanded((previous) => ({ ...previous, pedidos: true }));
+                setOrdersFocusSignal((previous) => previous + 1);
+                window.setTimeout(() => document.getElementById('admin-section-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+              }}
+              data-primary-action
+              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-red-800 sm:col-span-1"
+            >
+              <ClipboardList className="h-5 w-5" />
+              VER PEDIDOS NUEVOS
+            </button>
+          </section>
           </div>
 
           {showDriverModal ? (
@@ -1829,43 +1896,79 @@ export default function AdminPanel() {
             </div>
           ) : null}
 
-          <nav aria-label="Navegación principal del panel" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur md:sticky md:inset-x-auto md:top-0 md:bottom-auto md:z-30 md:mt-4 md:rounded-2xl md:border md:border-slate-200 md:p-2">
-            <div className="mx-auto grid max-w-xl grid-cols-4 gap-1 md:max-w-none">
+          <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-slate-200 bg-white shadow-sm lg:flex" aria-label="Navegación del administrador">
+            <div className="border-b border-slate-200 px-5 py-5">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-orange-700">Administración</p>
+              <p className="mt-1 truncate text-lg font-extrabold text-slate-950">{config.nombre || 'Tu local'}</p>
+            </div>
+            <nav className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
               {[
-                { label: 'Inicio', icon: CircleDollarSign, target: 'admin-dashboard', index: 0 },
-                { label: 'Pedidos', icon: ClipboardList, target: 'admin-section-pedidos', index: 1 },
-                { label: 'Productos', icon: Sparkles, target: 'admin-section-productos', index: 2 },
-                { label: 'Ajustes', icon: Landmark, target: 'admin-section-local', index: 3 },
-              ].map(({ label, icon: Icon, target, index }) => (
+                { id: 'inicio', label: 'Panel', icon: Home, target: 'admin-home' },
+                { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'admin-section-pedidos', section: 'pedidos' },
+                { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'admin-section-productos', section: 'productos' },
+                { id: 'repartidores', label: 'Repartidores', icon: Truck, target: 'repartidores' },
+                { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'admin-section-puntos', section: 'puntos' },
+                { id: 'pagos-horarios', label: 'Pagos y Horarios', icon: Wallet, target: 'admin-section-local', section: 'local' },
+                { id: 'ajustes', label: 'Ajustes', icon: Settings, target: 'admin-section-configuracion', section: 'configuracion' },
+                { id: 'categorias', label: 'Categorías', icon: Tags, target: 'admin-section-categorias', section: 'categorias' },
+              ].map(({ id, label, icon: Icon, target, section }) => (
                 <button
-                  key={target}
+                  key={id}
                   type="button"
-                  onClick={() => {
-                    setActiveSectionSlide(index);
-                    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
-                  aria-current={activeSectionSlide === index ? 'page' : undefined}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition md:flex-row md:gap-2 md:px-4 md:text-sm ${activeSectionSlide === index ? 'bg-orange-50 text-orange-700' : 'text-slate-600 hover:bg-slate-50'}`}
+                  onClick={() => navigateAdminSection(target, section, id)}
+                  aria-current={activeAdminNav === id ? 'page' : undefined}
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${activeAdminNav === id ? 'bg-orange-100 text-orange-800' : 'text-slate-700 hover:bg-slate-100'}`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   {label}
+                  {id === 'pedidos' && pendingOrdersCount > 0 ? <span className="ml-auto rounded-full bg-red-700 px-2 py-0.5 text-xs font-extrabold text-white">{pendingOrdersCount}</span> : null}
                 </button>
               ))}
-            </div>
-          </nav>
+            </nav>
+            <button type="button" onClick={() => void handleLogout()} className="m-3 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-red-700 hover:bg-red-50">
+              <LogOut className="h-4 w-4" />Cerrar sesión
+            </button>
+          </aside>
 
-          <section aria-label="Resumen de hoy" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {[
-              { label: 'Ventas hoy', value: formatCurrency(ventasHoy), icon: CircleDollarSign, tone: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-              { label: 'Pedidos pendientes', value: orders.filter((order) => order.estado === 'pendiente').length, icon: ClipboardList, tone: 'border-amber-200 bg-amber-50 text-amber-700' },
-              { label: 'Pedidos en curso', value: orders.filter((order) => order.estado === 'en_preparacion' || order.estado === 'en_camino').length, icon: Truck, tone: 'border-sky-200 bg-sky-50 text-sky-700' },
-            ].map(({ label, value, icon: Icon, tone }) => (
-              <article key={label} className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${tone}`}>
-                <div className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-5 w-5" />{label}</div>
-                <p className="mt-3 break-words text-3xl font-extrabold leading-tight text-slate-900">{value}</p>
-              </article>
-            ))}
-          </section>
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
+            {moreOpen ? (
+              <div className="absolute inset-x-2 bottom-full mb-2 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                {[
+                  { id: 'repartidores', label: 'Repartidores y delivery', icon: Truck, target: 'repartidores' },
+                  { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'admin-section-puntos', section: 'puntos' },
+                  { id: 'pagos', label: 'Pagos y datos de cobro', icon: Wallet, target: 'admin-section-configuracion', section: 'configuracion' },
+                  { id: 'horarios', label: 'Horarios del local', icon: Clock3, target: 'admin-section-local', section: 'local' },
+                  { id: 'informacion', label: 'Información del local', icon: UserRound, target: 'admin-section-comercio', section: 'comercio' },
+                  { id: 'categorias', label: 'Categorías', icon: Tags, target: 'admin-section-categorias', section: 'categorias' },
+                  { id: 'ajustes', label: 'Ajustes y fotos', icon: Settings, target: 'admin-section-configuracion', section: 'configuracion' },
+                ].map(({ id, label, icon: Icon, target, section }) => (
+                  <button key={id} type="button" onClick={() => navigateAdminSection(target, section, id)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-orange-50">
+                    <Icon className="h-4 w-4 text-slate-600" />{label}
+                  </button>
+                ))}
+                <button type="button" onClick={() => { setMoreOpen(false); setShowOrdersModal(true); void loadHistory(1); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-orange-50">
+                  <ClipboardList className="h-4 w-4 text-slate-600" />Gestión e historial de pedidos
+                </button>
+                <button type="button" onClick={() => { setMoreOpen(false); void handleLogout(); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50">
+                  <LogOut className="h-4 w-4" />Cerrar sesión
+                </button>
+              </div>
+            ) : null}
+            <nav aria-label="Navegación principal" className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+              {[
+                { id: 'inicio', label: 'Inicio', icon: Home, target: 'admin-home' },
+                { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'admin-section-pedidos', section: 'pedidos' },
+                { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'admin-section-productos', section: 'productos' },
+              ].map(({ id, label, icon: Icon, target, section }) => (
+                <button key={id} type="button" onClick={() => navigateAdminSection(target, section, id)} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold ${activeAdminNav === id ? 'bg-orange-100 text-orange-800' : 'text-slate-600'}`}>
+                  <Icon className="h-4 w-4" />{label}
+                </button>
+              ))}
+              <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold ${moreOpen ? 'bg-orange-100 text-orange-800' : 'text-slate-600'}`}>
+                <MoreHorizontal className="h-4 w-4" />Más
+              </button>
+            </nav>
+          </div>
 
           <div className="mt-6 mb-2 flex items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">Gestión del local</h2>
@@ -1879,7 +1982,7 @@ export default function AdminPanel() {
                   </button>
                   {expanded['pedidos'] ? (
                     <div className="border-t border-slate-800 px-3 py-3 sm:px-4 sm:py-4">
-                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} />
+                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} focusNewOrdersSignal={ordersFocusSignal} />
                       <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 shadow-sm sm:p-4">
                         <div className="flex items-center justify-between gap-2">
                           <div>
