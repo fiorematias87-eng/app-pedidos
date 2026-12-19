@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -79,6 +79,8 @@ export default function HomeCliente() {
   const [status, setStatus] = useState<string | null>(null);
   const [config, setConfig] = useState<TiendaConfig | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const categoriesCarouselRef = useRef<HTMLDivElement>(null);
+  const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
 
   function normalizeTiendaConfig(raw: any): TiendaConfig | null {
     if (!raw) return null;
@@ -118,6 +120,11 @@ export default function HomeCliente() {
   const puntosRequeridos = Number(config?.puntos_requeridos || 0);
   const productoPremio = products.find((product) => product.id === config?.puntos_premio_producto_id) || null;
   const clubActivo = config?.puntos_juego_activo === true && Boolean(productoPremio) && puntosRequeridos > 0;
+  const categoryOptions = [{ id: 'all', nombre: 'Todo' }, ...categories.map(({ id, nombre }) => ({ id, nombre }))];
+
+  useEffect(() => {
+    document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
+  }, [config?.nombre]);
 
   useEffect(() => {
     const savedData = getStoredCheckoutCustomerData();
@@ -247,6 +254,21 @@ export default function HomeCliente() {
       return matchesCategory && matchesSearch;
     });
   }, [products, search, selectedCategory]);
+
+  const scrollToCategory = (index: number) => {
+    const carousel = categoriesCarouselRef.current;
+    const category = carousel?.querySelectorAll<HTMLElement>('[data-category-slide]')[index];
+    if (!carousel || !category) return;
+    const categoryLeft = category.getBoundingClientRect().left - carousel.getBoundingClientRect().left + carousel.scrollLeft;
+    setActiveCategoryIndex(index);
+    setSelectedCategory(categoryOptions[index].id);
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      carousel.scrollTo({
+        left: categoryLeft - (carousel.clientWidth - category.offsetWidth) / 2,
+        behavior: 'smooth',
+      });
+    }
+  };
 
   const addToCart = (producto: Producto) => {
     if (isStoreClosed) {
@@ -527,12 +549,52 @@ export default function HomeCliente() {
                     <Search className="h-5 w-5 text-slate-400" />
                     <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
                   </label>
-                  <div className="mt-4 flex flex-wrap gap-2 overflow-x-auto pb-1">
-                    <button onClick={() => setSelectedCategory('all')} className={`rounded-full px-4 py-2 text-sm ${selectedCategory === 'all' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>Todo</button>
-                    {categories.map((category) => (
-                      <button key={category.id} onClick={() => setSelectedCategory(category.id)} className={`rounded-full px-4 py-2 text-sm whitespace-nowrap ${selectedCategory === category.id ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>{category.nombre}</button>
+                  <div
+                    ref={categoriesCarouselRef}
+                    onScroll={(event) => {
+                      const carousel = event.currentTarget;
+                      const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
+                      const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
+                      const closest = slides.reduce(
+                        (nearest, slide, index) => {
+                          const slideCenter = carousel.scrollLeft + slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left + slide.offsetWidth / 2;
+                          const distance = Math.abs(slideCenter - viewportCenter);
+                          return distance < nearest.distance ? { index, distance } : nearest;
+                        },
+                        { index: 0, distance: Number.POSITIVE_INFINITY }
+                      );
+                      setActiveCategoryIndex(closest.index);
+                    }}
+                    className="-mx-4 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2 scroll-smooth sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+                    style={{ scrollbarWidth: 'none' }}
+                  >
+                    {categoryOptions.map((category, index) => (
+                      <button
+                        key={category.id}
+                        data-category-slide
+                        onClick={() => scrollToCategory(index)}
+                        className={`min-h-11 flex-[0_0_78%] snap-center rounded-2xl px-4 py-2 text-left text-sm font-semibold transition-colors md:flex-none md:rounded-full md:text-center ${selectedCategory === category.id ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-950/30' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:border-cyan-500/50'}`}
+                      >
+                        {category.nombre}
+                      </button>
                     ))}
                   </div>
+                  {categoryOptions.length > 1 ? (
+                    <nav aria-label="Indicadores de categorías" className="mt-1 flex justify-center gap-1 md:hidden">
+                      {categoryOptions.map((category, index) => (
+                        <button
+                          key={category.id}
+                          type="button"
+                          aria-label={`Ver categoría ${category.nombre}`}
+                          aria-current={activeCategoryIndex === index ? 'true' : undefined}
+                          onClick={() => scrollToCategory(index)}
+                          className="flex h-8 min-w-5 items-center justify-center"
+                        >
+                          <span className={`h-1.5 rounded-full transition-all duration-300 ${activeCategoryIndex === index ? 'w-5 bg-cyan-300' : 'w-1.5 bg-slate-600'}`} />
+                        </button>
+                      ))}
+                    </nav>
+                  ) : null}
                 </div>
 
                 <div className="rounded-[32px] border border-slate-800 bg-[#0b1220] p-4 shadow-sm shadow-slate-950/10">
