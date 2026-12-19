@@ -22,7 +22,7 @@ type TabConfig = {
   key: TabKey;
   label: string;
   filter: (order: Pedido) => boolean;
-  badgeClass: string;
+  activeClass: string;
 };
 
 export default function KanbanOrders({
@@ -68,31 +68,31 @@ export default function KanbanOrders({
         key: 'nuevos',
         label: '📥 Nuevos',
         filter: (order) => order.estado === 'pendiente',
-        badgeClass: 'bg-amber-500/15 text-amber-300',
+        activeClass: 'bg-orange-600 text-white',
       },
       {
         key: 'cocina',
         label: '🍳 En Cocina',
         filter: (order) => order.estado === 'en_preparacion',
-        badgeClass: 'bg-orange-500/15 text-orange-300',
+        activeClass: 'bg-orange-700 text-white',
       },
       {
         key: 'camino',
         label: '🛵 En Camino',
         filter: (order) => order.estado === 'en_camino',
-        badgeClass: 'bg-cyan-500/15 text-cyan-300',
+        activeClass: 'bg-blue-700 text-white',
       },
       {
         key: 'completados',
         label: '✅ Completados',
-        filter: (order) => order.estado === 'completado',
-        badgeClass: 'bg-emerald-500/15 text-emerald-300',
+        filter: (order) => order.estado === 'completado' || order.estado === 'entregado',
+        activeClass: 'bg-green-700 text-white',
       },
       {
         key: 'historial',
         label: '🕘 Historial',
-        filter: (order) => order.estado === 'completado',
-        badgeClass: 'bg-slate-700/80 text-slate-300',
+        filter: (order) => order.estado === 'completado' || order.estado === 'entregado' || order.estado === 'cancelado',
+        activeClass: 'bg-slate-600 text-white',
       },
     ],
     []
@@ -114,15 +114,6 @@ export default function KanbanOrders({
           {tabs.map((tab) => {
             const count = orders.filter(tab.filter).length;
             const isActive = tab.key === activeTab;
-            const activeTone = tab.key === 'nuevos'
-              ? 'bg-amber-400 text-slate-950'
-              : tab.key === 'cocina'
-                ? 'bg-orange-500 text-white'
-                : tab.key === 'camino'
-                  ? 'bg-sky-400 text-slate-950'
-                  : tab.key === 'completados'
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'bg-violet-400 text-slate-950';
             return (
               <button
                 key={tab.key}
@@ -130,10 +121,10 @@ export default function KanbanOrders({
                 onClick={() => {
                   setActiveTab(tab.key);
                 }}
-                className={`min-h-11 shrink-0 rounded-full px-3 py-2 text-sm font-semibold transition ${isActive ? activeTone : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                className={`min-h-11 shrink-0 rounded-full px-3 py-2 text-sm font-bold transition ${isActive ? tab.activeClass : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
               >
                 {tab.label}
-                <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] ${isActive ? 'bg-slate-950/20 text-slate-950' : tab.badgeClass}`}>
+                <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-700'}`}>
                   {count}
                 </span>
               </button>
@@ -144,7 +135,7 @@ export default function KanbanOrders({
 
       <div className="space-y-3">
         {visibleOrders.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/30 p-6 text-center text-sm text-slate-500">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
             No hay pedidos en esta pestaña.
           </div>
         ) : (
@@ -153,7 +144,7 @@ export default function KanbanOrders({
               <p className="text-sm font-semibold text-slate-700">{visibleOrders.length} {visibleOrders.length === 1 ? 'pedido' : 'pedidos'}</p>
             </div>
 
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
               <AnimatePresence initial={false} mode="popLayout">
                 {visibleOrders.map((order) => {
               const selectedDriver = order.repartidor_id || assignDriverSelection[order.id] || '';
@@ -162,41 +153,50 @@ export default function KanbanOrders({
               const delayBadge = getDelayBadge(order.created_at);
               const statusValue = order.estado as string;
               const statusLabel = statusValue === 'pendiente'
-                ? 'Pendiente'
+                ? 'PENDIENTE'
                 : statusValue === 'en_preparacion'
-                  ? 'En preparación'
+                  ? 'EN PREPARACIÓN'
                   : statusValue === 'en_camino'
-                    ? 'En reparto'
+                    ? 'EN CAMINO'
                     : statusValue === 'cancelado'
-                      ? 'Cancelado'
-                      : 'Entregado';
+                      ? 'CANCELADO'
+                      : statusValue === 'entregado'
+                        ? 'ENTREGADO'
+                        : 'COMPLETADO';
               const statusTone = statusValue === 'pendiente'
-                ? 'border-amber-200 bg-amber-50 border-l-amber-400'
+                ? 'border-amber-400 bg-yellow-200 border-l-orange-600'
                 : statusValue === 'en_preparacion'
-                  ? 'border-orange-200 bg-orange-50 border-l-orange-400'
+                  ? 'border-orange-300 bg-orange-50 border-l-orange-600'
                   : statusValue === 'cancelado'
-                    ? 'border-rose-200 bg-rose-50 border-l-rose-400'
+                    ? 'border-red-300 bg-red-50 border-l-red-600'
                     : statusValue === 'en_camino'
-                      ? 'border-sky-200 bg-sky-50 border-l-sky-400'
-                      : 'border-emerald-200 bg-emerald-50 border-l-emerald-400';
+                      ? 'border-blue-300 bg-blue-50 border-l-blue-600'
+                      : 'border-green-300 bg-green-50 border-l-green-600';
               const statusBadgeTone = statusValue === 'pendiente'
-                ? 'border-amber-400/30 bg-amber-400/10 text-amber-200'
+                ? 'bg-orange-600 text-white'
                 : statusValue === 'en_preparacion'
-                  ? 'border-orange-400/30 bg-orange-400/10 text-orange-700'
+                  ? 'bg-orange-800 text-white'
                   : statusValue === 'cancelado'
-                    ? 'border-rose-400/30 bg-rose-400/10 text-rose-200'
+                    ? 'bg-red-700 text-white'
                     : statusValue === 'en_camino'
-                      ? 'border-sky-400/30 bg-sky-400/10 text-sky-700'
-                      : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200';
+                      ? 'bg-blue-700 text-white'
+                      : 'bg-green-700 text-white';
               const primaryAction = isPending
                 ? { label: 'Pasar a Cocina', run: () => handleAdvanceStatus(order, 'en_preparacion') }
                 : isInKitchen
-                  ? { label: 'Asignar delivery', run: () => handleQuickAssign(order) }
+                  ? { label: 'Marcar como Enviado', run: () => handleQuickAssign(order) }
                   : order.estado === 'en_camino'
                     ? { label: 'Marcar entregado', run: () => handleAdvanceStatus(order, 'completado') }
-                    : isHistoryTab
+                    : isHistoryTab && order.estado !== 'cancelado'
                       ? { label: 'Restaurar a cocina', run: () => handleAdvanceStatus(order, 'en_preparacion') }
                       : null;
+              const primaryActionTone = isPending
+                ? 'bg-green-700 hover:bg-green-800'
+                : isInKitchen
+                  ? 'bg-blue-700 hover:bg-blue-800'
+                  : isHistoryTab
+                    ? 'bg-slate-700 hover:bg-slate-800'
+                    : 'bg-green-700 hover:bg-green-800';
 
               return (
                 <motion.article
@@ -208,33 +208,33 @@ export default function KanbanOrders({
                   exit={{ opacity: 0, x: -56 }}
                   transition={{ type: 'spring', stiffness: 320, damping: 30, opacity: { duration: 0.18 } }}
                   whileTap={{ scale: 0.995 }}
-                  className={`relative w-full min-w-0 overflow-hidden rounded-2xl border border-l-4 bg-white p-4 shadow-sm shadow-slate-900/5 transition-colors sm:p-5 ${statusTone}`}
+                  className={`relative w-full min-w-0 overflow-hidden rounded-2xl border border-l-[6px] p-4 shadow-sm shadow-slate-900/10 transition-colors sm:p-5 ${statusTone}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="break-words text-lg font-bold leading-tight text-white">{order.cliente_nombre}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <p className="break-words text-lg font-bold leading-tight text-slate-950">{order.cliente_nombre}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                         <span>#{order.id?.slice(0, 8)}</span>
-                        {order.origen === 'whatsapp' ? <span className="text-emerald-300">WhatsApp</span> : null}
+                        {order.origen === 'whatsapp' ? <span className="font-semibold text-green-700">WhatsApp</span> : null}
                         <span className={`rounded-full border px-2 py-0.5 font-semibold ${delayBadge.className}`}>{delayBadge.label}</span>
                       </div>
-                      <p className="mt-1 break-words text-xs text-slate-300">{order.cliente_telefono} · {order.cliente_direccion || 'Retiro'}</p>
+                      <p className="mt-1 break-words text-xs text-slate-700">{order.cliente_telefono} · {order.cliente_direccion || 'Retiro'}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusBadgeTone}`}>{statusLabel}</span>
+                    <span className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-extrabold text-center ${statusBadgeTone}`}>{statusLabel}</span>
                   </div>
 
-                  <div className="mt-3 flex items-end justify-between gap-3 border-b border-slate-800/80 pb-3">
+                  <div className="mt-3 flex items-end justify-between gap-3 border-b border-slate-300 pb-3">
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Total del pedido</p>
-                      <p className="mt-0.5 text-xl font-extrabold leading-tight text-emerald-300">{formatCurrency(order.total)}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">Total del pedido</p>
+                      <p className="mt-0.5 text-2xl font-extrabold leading-tight text-black">{formatCurrency(order.total)}</p>
                     </div>
-                    <span className="pb-1 text-xs text-slate-400">{order.items?.length || 0} productos</span>
+                    <span className="pb-1 text-xs text-slate-600">{order.items?.length || 0} productos</span>
                   </div>
 
-                  {order.notas ? <p className="mt-3 max-w-full whitespace-normal break-words rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">📝 {order.notas}</p> : null}
+                  {order.notas ? <p className="mt-3 max-w-full whitespace-normal break-words rounded-xl border border-amber-400 bg-yellow-100 px-3 py-2 text-xs font-semibold text-amber-950">📝 {order.notas}</p> : null}
 
                   <div className="mt-3">
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Detalle del pedido</p>
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-700">Detalle del pedido</p>
                     <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
                       {order.items?.length ? order.items.map((it, i) => {
                         const imageUrl = it.imagen_url || (it as any).imagen || (it as any).foto || (it as any).img || (it as any).producto?.imagen_url || (it as any).producto?.imagen || (it as any).producto?.foto || null;
@@ -244,8 +244,8 @@ export default function KanbanOrders({
                         const quantity = it.cantidad || 1;
                         const itemTotal = Number(it.precio || 0) * Number(quantity);
                         return (
-                          <div key={`${order.id}-${i}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
-                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-1">
+                          <div key={`${order.id}-${i}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
+                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-1">
                               <img
                                 src={imageUrl || 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E'}
                                 alt={name}
@@ -258,17 +258,17 @@ export default function KanbanOrders({
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-                                <span className="shrink-0 text-xs font-bold text-cyan-300">{quantity}x</span>
-                                <span className="min-w-0 break-words text-sm font-bold leading-snug text-white">{name}</span>
-                                <span className="shrink-0 text-sm font-semibold text-emerald-300">- {formatCurrency(itemTotal)}</span>
+                                <span className="shrink-0 text-xs font-bold text-blue-700">{quantity}x</span>
+                                <span className="min-w-0 break-words text-sm font-bold leading-snug text-slate-950">{name}</span>
+                                <span className="shrink-0 text-sm font-semibold text-slate-900">- {formatCurrency(itemTotal)}</span>
                               </div>
-                              {description ? <p className="mt-1 whitespace-normal break-words text-xs leading-relaxed text-slate-300">{description}</p> : null}
-                              {notes ? <p className="mt-1 whitespace-normal break-words text-[11px] font-medium text-amber-200">Nota: {notes}</p> : null}
+                              {description ? <p className="mt-1 whitespace-normal break-words text-xs leading-relaxed text-slate-700">{description}</p> : null}
+                              {notes ? <p className="mt-1 whitespace-normal break-words rounded-lg bg-yellow-100 px-2 py-1 text-[11px] font-semibold text-amber-950">Nota: {notes}</p> : null}
                             </div>
                           </div>
                         );
                       }) : (
-                        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950/40 px-3 py-3 text-sm text-slate-500">
+                        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-600">
                           Sin productos cargados
                         </div>
                       )}
@@ -276,10 +276,10 @@ export default function KanbanOrders({
                   </div>
 
                   {order.estado === 'en_camino' ? (
-                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-cyan-700/50 bg-cyan-500/10 px-3 py-2 text-sm text-cyan-200">
+                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-blue-300 bg-blue-100 px-3 py-2 text-sm font-semibold text-blue-900">
                       <Truck className="h-4 w-4" />
                       {getAssignedDriverName(order)}
-                      <span className="ml-auto flex items-center gap-1 text-xs"><Clock3 className="h-3 w-3" /> En reparto</span>
+                      <span className="ml-auto flex items-center gap-1 text-xs"><Clock3 className="h-3 w-3" /> En camino</span>
                     </div>
                   ) : null}
 
@@ -293,7 +293,7 @@ export default function KanbanOrders({
                           void handleAssignAndSend(order, value);
                         }
                       }}
-                      className="mt-3 min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none"
+                      className="mt-3 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
                     >
                       <option value="">Asignar repartidor</option>
                       {repartidores.map((driver) => (
@@ -302,8 +302,8 @@ export default function KanbanOrders({
                     </select>
                   ) : null}
 
-                  {order.estado === 'completado' ? (
-                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-700/50 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+                  {order.estado === 'completado' || order.estado === 'entregado' ? (
+                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-green-300 bg-green-100 px-3 py-2 text-sm font-semibold text-green-900">
                       <CheckCircle2 className="h-4 w-4" /> Completado
                     </div>
                   ) : null}
@@ -313,7 +313,7 @@ export default function KanbanOrders({
                       <button
                         type="button"
                         onClick={() => void primaryAction.run()}
-                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
+                        className={`flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-base font-extrabold text-white transition ${primaryActionTone}`}
                       >
                         {isPending ? <ArrowRight className="h-4 w-4" /> : isKitchenTab ? <Truck className="h-4 w-4" /> : isHistoryTab ? <RotateCcw className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
                         {primaryAction.label}
@@ -326,7 +326,7 @@ export default function KanbanOrders({
                               void handleAdvanceStatus(order, 'cancelado');
                             }
                           }}
-                          className="min-h-11 rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-500/20"
+                          className="min-h-12 rounded-xl border-2 border-red-600 bg-white px-4 py-2 text-sm font-bold text-red-700 transition hover:bg-red-50"
                         >
                           <X className="mr-1 inline h-4 w-4" />
                           Cancelar
