@@ -497,8 +497,8 @@ export default function HomeCliente() {
   }
 
   return (
-    <div className="min-h-screen bg-[#020617] text-slate-100">
-      <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-3 py-3 sm:px-6 lg:items-center lg:justify-center lg:py-8">
+    <div className="min-h-screen overflow-x-hidden bg-[#020617] text-slate-100">
+      <div className="mx-auto flex min-h-screen w-full max-w-6xl min-w-0 flex-col px-3 py-3 sm:px-6 lg:items-center lg:justify-center lg:py-8">
         <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-cyan-950/70 bg-[#07111f] shadow-[0_0_0_1px_rgba(34,211,238,0.08),0_30px_80px_rgba(2,6,23,0.7)] lg:min-h-[900px]">
           <div className="relative">
             {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-cyan-600/40 via-slate-900 to-amber-500/20" />}
@@ -508,22 +508,22 @@ export default function HomeCliente() {
             </div>
           </div>
 
-          <div className="px-4 pb-24 pt-14 sm:px-6">
-            <div className="grid gap-6 xl:grid-cols-[72%_28%]">
-              <section className="space-y-6">
+          <div className="min-w-0 px-4 pb-24 pt-14 sm:px-6">
+            <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.39fr)]">
+              <section className="min-w-0 space-y-6">
                 <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-6 shadow-sm shadow-slate-950/20">
-                  <div className="flex flex-col items-center gap-4 text-center md:items-start md:text-left">
+                  <div className="flex min-w-0 flex-col items-center gap-4 text-center md:items-start md:text-left">
                     <div className="flex items-center gap-2 text-amber-400">
                       {Array.from({ length: 5 }).map((_, index) => <Star key={index} className="h-4 w-4 fill-current" />)}
                     </div>
-                    <div>
-                      <h1 className="text-3xl font-semibold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
+                    <div className="w-full min-w-0">
+                      <h1 className="break-words text-3xl font-semibold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
                       <p className="mt-2 text-sm text-slate-400 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
                       {config?.descripcion ? <p className="text-sm text-gray-300 mt-2 max-w-xl leading-relaxed">{config.descripcion}</p> : null}
                     </div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-cyan-900/70 bg-slate-800/80 px-4 py-3 text-sm text-slate-300">
-                      <MapPin className="h-4 w-4 text-cyan-400" />
-                      <span>{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
+                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-cyan-900/70 bg-slate-800/80 px-4 py-3 text-sm text-slate-300">
+                      <MapPin className="h-4 w-4 shrink-0 text-cyan-400" />
+                      <span className="min-w-0 break-words">{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
                     </div>
                     <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
                       <Clock className="h-4 w-4 text-gray-400" />
@@ -536,18 +536,18 @@ export default function HomeCliente() {
                 {status ? <div className="rounded-2xl border border-cyan-900/70 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-200">{status}</div> : null}
 
                 {clubActivo ? (
-                  <div className="rounded-[28px] border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-slate-900 to-cyan-500/10 p-5 shadow-lg shadow-amber-950/20">
+                  <div className="min-w-0 rounded-[28px] border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-slate-900 to-cyan-500/10 p-5 shadow-lg shadow-amber-950/20">
                     <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-300">Club de Premios</p>
-                    <p className="mt-2 text-base font-semibold leading-7 text-white">
+                    <p className="mt-2 break-words text-base font-semibold leading-7 text-white">
                       🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-amber-300">{misPuntos}</span> puntos! Canjeá <span className="text-amber-300">{puntosRequeridos}</span> puntos por un <span className="text-cyan-300">{productoPremio?.nombre}</span> Gratis
                     </p>
                   </div>
                 ) : null}
 
                 <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-4 shadow-sm shadow-slate-950/10">
-                  <label className="flex items-center gap-3 rounded-full border border-slate-700 bg-[#030712] px-4 py-3">
+                  <label className="flex min-w-0 items-center gap-3 rounded-full border border-slate-700 bg-[#030712] px-4 py-3">
                     <Search className="h-5 w-5 text-slate-400" />
-                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
+                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
                   </label>
                   <div
                     ref={categoriesCarouselRef}
@@ -642,7 +642,7 @@ export default function HomeCliente() {
                 </div>
               </section>
 
-              <aside className="hidden md:block">
+              <aside className="hidden xl:block">
                 <div className="sticky top-6 space-y-4">
                   <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-5 shadow-sm shadow-slate-950/10">
                     <p className="text-sm uppercase tracking-[0.3em] text-cyan-400">Pedido en vivo</p>
