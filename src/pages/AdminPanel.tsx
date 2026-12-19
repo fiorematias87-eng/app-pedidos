@@ -140,6 +140,25 @@ type ProductSectionProps = {
   handleNuevoProductoBtn: () => void;
 };
 
+function ProductThumbnail({ imageUrl, name, className }: { imageUrl?: string | null; name: string; className: string }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => setImageFailed(false), [imageUrl]);
+
+  return (
+    <div className={`flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-orange-50 ${className}`}>
+      {imageUrl && !imageFailed ? (
+        <img src={imageUrl} alt={name} onError={() => setImageFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-orange-700" aria-label={`Sin foto: ${name}`}>
+          <ImageIcon className="h-4 w-4" aria-hidden="true" />
+          <span className="text-sm font-extrabold leading-none">{name.trim().charAt(0).toLocaleUpperCase() || '?'}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ProductSection({
   categories,
   products,
@@ -181,11 +200,11 @@ function ProductSection({
   };
 
   const productEditor = (
-    <div className="rounded-2xl border border-cyan-500/25 bg-slate-900/90 p-4 shadow-lg shadow-slate-950/30">
+    <div className="rounded-2xl border border-orange-200 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">{formTitle}</p>
-          <h3 className="mt-1 text-base font-semibold text-white">{isEditing ? 'Editá el producto seleccionado' : 'Crea un nuevo producto'}</h3>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-700">{formTitle}</p>
+          <h3 className="mt-1 text-base font-semibold text-slate-950">{isEditing ? 'Editá el producto seleccionado' : 'Crea un nuevo producto'}</h3>
         </div>
         <button
           type="button"
@@ -193,7 +212,7 @@ function ProductSection({
             handleNuevoProductoBtn();
             setProductTab('list');
           }}
-          className="min-h-11 shrink-0 rounded-xl border border-slate-700 px-3 text-sm text-slate-300 transition hover:bg-slate-800"
+          className="min-h-11 shrink-0 rounded-xl border border-slate-300 px-3 text-sm text-slate-700 transition hover:bg-slate-50"
         >
           Cerrar
         </button>
@@ -203,30 +222,30 @@ function ProductSection({
         <input
           value={activeProduct.nombre}
           onChange={(e) => updateActiveProduct({ nombre: e.target.value })}
-          className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-cyan-400"
+          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-orange-600"
           placeholder="Nombre"
         />
         <input
           value={activeProduct.precio?.toString() || ''}
           onChange={(e) => updateActiveProduct({ precio: e.target.value })}
-          className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-cyan-400"
+          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-orange-600"
           placeholder="Precio"
         />
         <textarea
           value={activeProduct.descripcion}
           onChange={(e) => updateActiveProduct({ descripcion: e.target.value })}
-          className="min-h-24 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-cyan-400 sm:col-span-2"
+          className="min-h-24 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-orange-600 sm:col-span-2"
           placeholder="Descripción"
         />
         <select
           value={activeProduct.categoria_id}
           onChange={(e) => updateActiveProduct({ categoria_id: e.target.value })}
-          className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-cyan-400"
+          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-orange-600"
         >
           <option value="">Seleccioná categoría</option>
           {categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.nombre}</option>)}
         </select>
-        <label className="min-h-11 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-300">
+        <label className="min-h-11 flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700">
           <input
             type="checkbox"
             checked={Boolean(activeProduct.disponible)}
@@ -234,8 +253,8 @@ function ProductSection({
           />
           Disponible
         </label>
-        <label className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-slate-300 sm:col-span-2">
-          <span className="mb-2 block text-slate-400">Foto del producto</span>
+        <label className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 sm:col-span-2">
+          <span className="mb-2 block text-slate-600">Foto del producto</span>
           <input
             type="file"
             accept="image/*"
@@ -248,16 +267,16 @@ function ProductSection({
               setEditingProductFile(file);
               setCurrentProductImage(URL.createObjectURL(file));
             }}
-            className="w-full text-slate-300"
+            className="w-full text-slate-700"
           />
-          {editingProductFile ? <div className="mt-2 text-sm text-slate-300">Archivo seleccionado. Se cargará al guardar.</div> : null}
-          {(currentProductImage || activeProduct.imagen_url) ? <img src={currentProductImage || activeProduct.imagen_url} alt="Preview producto" className="mt-3 h-24 w-24 rounded-xl bg-slate-900 object-contain" /> : null}
+          {editingProductFile ? <div className="mt-2 text-sm text-slate-700">Archivo seleccionado. Se cargará al guardar.</div> : null}
+          {(currentProductImage || activeProduct.imagen_url) ? <ProductThumbnail imageUrl={currentProductImage || activeProduct.imagen_url} name={activeProduct.nombre || 'Producto'} className="mt-3 h-24 w-24" /> : null}
         </label>
         <button
           onClick={(e) => void handleSaveProducto(e)}
           type="button"
           data-product-save
-          className="min-h-11 w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 sm:col-span-2"
+          className="min-h-11 w-full rounded-xl bg-orange-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-orange-800 sm:col-span-2"
         >
           {isEditing ? 'Guardar Cambios' : '+ Crear Producto'}
         </button>
@@ -298,14 +317,12 @@ function ProductSection({
               const categoryName = categories.find((category) => category.id === product.categoria_id)?.nombre || 'Sin categoría';
               return (
                 <article key={product.id} className="flex min-w-0 items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-b-0 sm:px-4">
-                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-                    {product.imagen_url ? <img src={product.imagen_url} alt={product.nombre} className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[8px] font-semibold text-slate-500">SIN FOTO</div>}
-                  </div>
+                    <ProductThumbnail imageUrl={product.imagen_url} name={product.nombre} className="h-12 w-12" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-950">{product.nombre}</p>
                     <p className="truncate text-xs text-slate-600">{categoryName}</p>
                   </div>
-                  <p className="shrink-0 text-sm font-extrabold text-slate-950">{formatCurrency(product.precio)}</p>
+                  <p data-price className="shrink-0 text-sm font-extrabold text-slate-950">{formatCurrency(product.precio)}</p>
                   <button type="button" onClick={() => void handleToggleProduct(product, !product.disponible)} className={`min-h-10 shrink-0 rounded-lg px-2 text-[10px] font-bold sm:px-3 sm:text-xs ${product.disponible ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>{product.disponible ? 'Ocultar' : 'Mostrar'}</button>
                   <button
                     type="button"
@@ -316,7 +333,7 @@ function ProductSection({
                       setEditingProductFile(null);
                       setProductTab('create');
                     }}
-                    className="min-h-10 shrink-0 rounded-lg bg-blue-700 px-3 text-xs font-bold text-white"
+                    className="min-h-10 shrink-0 rounded-lg bg-orange-700 px-3 text-xs font-bold text-white"
                   >
                     Editar
                   </button>
@@ -348,6 +365,9 @@ export default function AdminPanel() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedTicketOrder, setSelectedTicketOrder] = useState<Pedido | null>(null);
   const [pulse, setPulse] = useState(false);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersLoadError, setOrdersLoadError] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
   const [activeAdminNav, setActiveAdminNav] = useState('inicio');
@@ -467,8 +487,17 @@ export default function AdminPanel() {
   };
 
   const refreshOrders = async () => {
-    const pedidos = await pedidosService.getPedidosForAdmin();
-    setOrders(pedidos);
+    try {
+      const pedidos = await pedidosService.getPedidosForAdmin();
+      setOrders(pedidos);
+      setOrdersLoadError(false);
+    } catch (error) {
+      console.error('Error cargando pedidos:', error);
+      setOrdersLoadError(true);
+      toast.error('No se pudieron cargar los pedidos');
+    } finally {
+      setOrdersLoading(false);
+    }
   };
 
   // --- Historial avanzado modal helpers (moved inside component)
@@ -816,6 +845,7 @@ export default function AdminPanel() {
   };
 
   const handleSaveBrandingConfig = async () => {
+    setActionError('');
     setSavingConfigSection('brand');
     try {
       const currentData = await loadStoreConfigRow();
@@ -843,13 +873,16 @@ export default function AdminPanel() {
       await loadAllData();
       toast.success('Cambios de identidad guardados con éxito ✅');
     } catch {
-      toast.error('No se pudieron guardar los cambios de identidad');
+      const message = 'No se pudieron guardar los cambios de identidad';
+      setActionError(message);
+      toast.error(message);
     } finally {
       setSavingConfigSection(null);
     }
   };
 
   const handleSaveBankConfig = async () => {
+    setActionError('');
     setSavingConfigSection('bank');
     try {
       const currentData = await loadStoreConfigRow();
@@ -877,16 +910,21 @@ export default function AdminPanel() {
       await loadAllData();
       toast.success('Datos bancarios guardados con éxito ✅');
     } catch {
-      toast.error('No se pudieron guardar los datos bancarios');
+      const message = 'No se pudieron guardar los datos bancarios';
+      setActionError(message);
+      toast.error(message);
     } finally {
       setSavingConfigSection(null);
     }
   };
 
   const handleSaveStoreHours = async () => {
+    setActionError('');
     const storeName = config.nombre.trim();
     if (!storeName) {
-      toast.error('Ingresá el nombre del local');
+      const message = 'Ingresá el nombre del local';
+      setActionError(message);
+      toast.error(message);
       return;
     }
 
@@ -910,13 +948,16 @@ export default function AdminPanel() {
       toast.success('Nombre, horarios y estado del local guardados ✅');
     } catch (error) {
       console.error('Error guardando horarios del local:', error);
-      toast.error('No se pudieron guardar los horarios del local');
+      const message = 'No se pudieron guardar los horarios del local';
+      setActionError(message);
+      toast.error(message);
     } finally {
       setSavingConfigSection(null);
     }
   };
 
   const handleSavePointsConfig = async () => {
+    setActionError('');
     setSavingConfigSection('game');
     try {
       const pointsRequired = Math.max(1, Math.floor(Number(config.puntos_requeridos) || 1));
@@ -937,7 +978,9 @@ export default function AdminPanel() {
       toast.success('Configuración del Club de Puntos guardada ✅');
     } catch (error) {
       console.error('Error guardando Club de Puntos:', error);
-      toast.error('No se pudo guardar la configuración del Club de Puntos');
+      const message = 'No se pudo guardar la configuración del Club de Puntos';
+      setActionError(message);
+      toast.error(message);
     } finally {
       setSavingConfigSection(null);
     }
@@ -1109,21 +1152,28 @@ export default function AdminPanel() {
 
   const handleSaveProducto = async (e?: React.FormEvent) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    setActionError('');
 
     const isEditingLocal = Boolean(editingProductId);
     const active = isEditingLocal ? ({ ...newProduct, ...editingProduct } as ProductFormState & Partial<Producto>) : newProduct;
 
     if (!active.nombre || !String(active.nombre).trim()) {
-      toast.error('Completá el nombre del producto');
+      const message = 'Completá el nombre del producto';
+      setActionError(message);
+      toast.error(message);
       return;
     }
     if (!active.categoria_id) {
-      toast.error('Seleccioná una categoría');
+      const message = 'Seleccioná una categoría';
+      setActionError(message);
+      toast.error(message);
       return;
     }
     const precioNum = Number(active.precio);
     if (!Number.isFinite(precioNum)) {
-      toast.error('El precio debe ser un número válido');
+      const message = 'El precio debe ser un número válido';
+      setActionError(message);
+      toast.error(message);
       return;
     }
 
@@ -1141,7 +1191,9 @@ export default function AdminPanel() {
 
         if (uploadError) {
           console.error('Error subiendo imagen:', uploadError);
-          toast.error('Error al subir la nueva imagen.');
+          const message = 'Error al subir la nueva imagen.';
+          setActionError(message);
+          toast.error(message);
           return;
         }
 
@@ -1152,7 +1204,9 @@ export default function AdminPanel() {
         imageUrl = publicUrlData.publicUrl;
       } catch (err) {
         console.error('Error subiendo imagen:', err);
-        toast.error('No se pudo subir la imagen');
+        const message = 'No se pudo subir la imagen';
+        setActionError(message);
+        toast.error(message);
         return;
       } finally {
         setUploadingField(null);
@@ -1184,9 +1238,12 @@ export default function AdminPanel() {
       await loadAllData();
       setAdminView('productos');
       setProductFormRevision((revision) => revision + 1);
+      setActionError('');
     } catch (err: any) {
       console.error('Error guardando producto:', err);
-      toast.error(`No se pudo guardar el producto: ${err.message || 'Error desconocido'}`);
+      const message = `No se pudo guardar el producto: ${err.message || 'Error desconocido'}`;
+      setActionError(message);
+      toast.error(message);
     }
   };
 
@@ -1260,7 +1317,9 @@ export default function AdminPanel() {
       try {
         const publicUrl = await uploadImage(file, 'imagenes');
         if (!publicUrl) {
-          toast.error('No se pudo subir la imagen');
+          const message = 'No se pudo subir la imagen';
+          setActionError(message);
+          toast.error(message);
           return;
         }
         if (editingProduct?.id) {
@@ -1270,7 +1329,9 @@ export default function AdminPanel() {
         }
         toast.success('Imagen lista para guardar ✅');
       } catch {
-        toast.error('No se pudo subir la imagen');
+        const message = 'No se pudo subir la imagen';
+        setActionError(message);
+        toast.error(message);
       } finally {
         setUploadingField(null);
       }
@@ -1295,6 +1356,7 @@ export default function AdminPanel() {
 
     try {
       await pedidosService.updatePedido(order.id, { estado: next });
+      setActionError('');
       const isDeliveredTransition = next === 'entregado' || next === 'completado';
       const wasAlreadyDelivered = order.estado === 'entregado' || order.estado === 'completado';
       if (isDeliveredTransition && !wasAlreadyDelivered) {
@@ -1316,6 +1378,7 @@ export default function AdminPanel() {
       if (original) {
         setOrders((prev) => prev.map((item) => (item.id === order.id ? original : item)));
       }
+      setActionError(`No se pudo actualizar el pedido: ${errorMessage}`);
     }
   };
 
@@ -1568,14 +1631,14 @@ export default function AdminPanel() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:hidden">
-            <article className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-800">Ventas hoy</p>
+            <article className="min-w-0 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-orange-800">Ventas hoy</p>
               <p className="truncate text-lg font-extrabold text-slate-950">{pedidosHoy} pedidos</p>
               <p className="truncate text-xs font-semibold text-slate-700">{formatCurrency(ventasHoy)} recaudado</p>
             </article>
-            <article className={`min-w-0 rounded-xl border px-3 py-2 ${pendingOrdersCount ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
+            <article className={`min-w-0 rounded-xl border px-3 py-2 ${pendingOrdersCount ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50'}`}>
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700">Nuevos</p>
-              <p aria-live="polite" className={`text-3xl font-black leading-none ${pendingOrdersCount ? 'animate-pulse text-red-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
+              <p aria-live="polite" className={`text-3xl font-black leading-none ${pendingOrdersCount ? 'admin-new-order-pulse rounded-lg text-orange-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
             </article>
             <button
               type="button"
@@ -1587,7 +1650,7 @@ export default function AdminPanel() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               data-primary-action
-              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-red-800"
+              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-orange-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-orange-800"
             >
               <ClipboardList className="h-5 w-5" />
               VER PEDIDOS NUEVOS
@@ -1597,8 +1660,8 @@ export default function AdminPanel() {
             {[
               { label: 'Pedidos Hoy', value: todayMetrics.pedidosHoy, tone: 'border-slate-200 bg-slate-50 text-slate-700' },
               { label: 'Ventas Hoy', value: formatCurrency(todayMetrics.ventasHoy), tone: 'border-orange-200 bg-orange-50 text-orange-800' },
-              { label: 'Repartidores Activos', value: activeRepartidores.length, tone: 'border-green-200 bg-green-50 text-green-800' },
-              { label: 'En Camino', value: orders.filter((order) => order.estado === 'en_camino').length, tone: 'border-blue-200 bg-blue-50 text-blue-800' },
+              { label: 'Repartidores Activos', value: activeRepartidores.length, tone: 'border-slate-200 bg-slate-50 text-slate-700' },
+              { label: 'En Camino', value: orders.filter((order) => order.estado === 'en_camino').length, tone: 'border-orange-200 bg-orange-50 text-orange-800' },
             ].map((metric) => (
               <article key={metric.label} className={`min-w-0 rounded-2xl border px-4 py-3 ${metric.tone}`}>
                 <p className="text-xs font-bold uppercase tracking-wide">{metric.label}</p>
@@ -1607,6 +1670,13 @@ export default function AdminPanel() {
             ))}
           </section>
           </div>
+
+          {actionError ? (
+            <div role="alert" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900 shadow-sm">
+              <span>{actionError}</span>
+              <button type="button" onClick={() => setActionError('')} aria-label="Cerrar mensaje de error" className="min-h-7 shrink-0 rounded-lg px-2 text-red-800 hover:bg-red-100">×</button>
+            </div>
+          ) : null}
 
           {showDriverModal ? (
             <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-100 px-3 py-4 sm:px-6 sm:py-6">
@@ -1802,7 +1872,7 @@ export default function AdminPanel() {
                               />
                             </td>
                             <td className="px-3 py-2 truncate max-w-[120px]">#{h.id?.slice(0,8)}</td>
-                            <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR')}</td>
+                            <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                             <td className="px-3 py-2">{h.cliente_nombre}</td>
                             <td className="px-3 py-2">{h.cliente_direccion}{h.entre_calles ? ` — ${h.entre_calles}` : ''}</td>
                             <td className="px-3 py-2">{h.items?.length || 0}</td>
@@ -1947,7 +2017,7 @@ export default function AdminPanel() {
                 <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
                 <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
-              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} />
+              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
             </section>
           ) : null}
 
@@ -2043,5 +2113,5 @@ export default function AdminPanel() {
 }
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }

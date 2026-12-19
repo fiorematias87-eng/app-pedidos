@@ -3,15 +3,197 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: #020617;
-  color: #e2e8f0;
+  background: #f5f5f4;
+  color: #171717;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+#admin-dashboard {
+  --admin-brand: #ea580c;
+  --admin-brand-dark: #c2410c;
+  --admin-ink: #171717;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+#admin-dashboard h1,
+#admin-dashboard h2,
+#admin-dashboard h3 {
+  color: var(--admin-ink);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+#admin-dashboard h1 { font-size: 1.5rem; line-height: 1.25; }
+#admin-dashboard h2 { font-size: 1.25rem; line-height: 1.35; }
+#admin-dashboard h3 { font-size: 1rem; line-height: 1.4; }
+
+#admin-dashboard [data-price] {
+  color: var(--admin-ink);
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+#admin-dashboard button {
+  border-radius: 0.75rem;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#admin-dashboard button:active {
+  transform: scale(0.97);
+}
+
+#admin-dashboard button:focus-visible,
+#admin-dashboard a:focus-visible,
+#admin-dashboard input:focus-visible,
+#admin-dashboard select:focus-visible,
+#admin-dashboard textarea:focus-visible {
+  outline: 3px solid rgb(234 88 12 / 35%);
+  outline-offset: 2px;
+}
+
+#admin-dashboard [class*="bg-cyan-500"],
+#admin-dashboard [class*="bg-cyan-600"],
+#admin-dashboard [class*="bg-emerald-500"],
+#admin-dashboard [class*="bg-green-500"],
+#admin-dashboard [class*="bg-green-600"],
+#admin-dashboard [class*="bg-green-700"],
+#admin-dashboard [class*="bg-blue-500"],
+#admin-dashboard [class*="bg-blue-600"],
+#admin-dashboard [class*="bg-blue-700"],
+#admin-dashboard [class*="bg-red-600"],
+#admin-dashboard [class*="bg-red-700"],
+#admin-dashboard [class*="bg-rose-500"],
+#admin-dashboard [class*="bg-amber-400"],
+#admin-dashboard [class*="bg-amber-500"],
+#admin-dashboard [class*="bg-yellow-600"] {
+  background-color: var(--admin-brand) !important;
+}
+
+#admin-dashboard [class*="bg-cyan-500"],
+#admin-dashboard [class*="bg-cyan-600"],
+#admin-dashboard [class*="bg-emerald-500"],
+#admin-dashboard [class*="bg-green-500"],
+#admin-dashboard [class*="bg-green-600"],
+#admin-dashboard [class*="bg-green-700"],
+#admin-dashboard [class*="bg-blue-500"],
+#admin-dashboard [class*="bg-blue-600"],
+#admin-dashboard [class*="bg-blue-700"],
+#admin-dashboard [class*="bg-red-600"],
+#admin-dashboard [class*="bg-red-700"],
+#admin-dashboard [class*="bg-rose-500"],
+#admin-dashboard [class*="bg-amber-400"],
+#admin-dashboard [class*="bg-amber-500"],
+#admin-dashboard [class*="bg-yellow-600"] {
+  color: #fff !important;
+}
+
+#admin-dashboard [class*="bg-cyan-50"],
+#admin-dashboard [class*="bg-emerald-50"],
+#admin-dashboard [class*="bg-green-50"],
+#admin-dashboard [class*="bg-blue-50"],
+#admin-dashboard [class*="bg-red-50"],
+#admin-dashboard [class*="bg-rose-50"],
+#admin-dashboard [class*="bg-amber-50"],
+#admin-dashboard [class*="bg-yellow-100"],
+#admin-dashboard [class*="bg-green-100"],
+#admin-dashboard [class*="bg-red-100"],
+#admin-dashboard [class*="bg-blue-100"],
+#admin-dashboard [class*="bg-cyan-100"],
+#admin-dashboard [class*="bg-emerald-100"],
+#admin-dashboard [class*="bg-rose-100"],
+#admin-dashboard [class*="bg-amber-100"] {
+  background-color: #fff7ed !important;
+}
+
+#admin-dashboard [class*="hover:bg-cyan-"]:hover,
+#admin-dashboard [class*="hover:bg-emerald-"]:hover,
+#admin-dashboard [class*="hover:bg-green-"]:hover,
+#admin-dashboard [class*="hover:bg-blue-"]:hover,
+#admin-dashboard [class*="hover:bg-red-"]:hover,
+#admin-dashboard [class*="hover:bg-rose-"]:hover,
+#admin-dashboard [class*="hover:bg-amber-"]:hover,
+#admin-dashboard [class*="hover:bg-yellow-"]:hover {
+  background-color: var(--admin-brand-dark) !important;
+  color: #fff !important;
+}
+
+#admin-dashboard [class*="text-cyan-"],
+#admin-dashboard [class*="text-emerald-"],
+#admin-dashboard [class*="text-green-"],
+#admin-dashboard [class*="text-blue-"],
+#admin-dashboard [class*="text-red-"],
+#admin-dashboard [class*="text-rose-"],
+#admin-dashboard [class*="text-amber-"],
+#admin-dashboard [class*="text-yellow-"] {
+  color: var(--admin-brand-dark) !important;
+}
+
+#admin-dashboard [class*="border-cyan-"],
+#admin-dashboard [class*="border-emerald-"],
+#admin-dashboard [class*="border-green-"],
+#admin-dashboard [class*="border-blue-"],
+#admin-dashboard [class*="border-red-"],
+#admin-dashboard [class*="border-rose-"],
+#admin-dashboard [class*="border-amber-"] {
+  border-color: #fed7aa !important;
+}
+
+#admin-dashboard [class*="border-l-blue-"],
+#admin-dashboard [class*="border-l-green-"],
+#admin-dashboard [class*="border-l-red-"],
+#admin-dashboard [class*="border-l-rose-"],
+#admin-dashboard [class*="border-l-amber-"] {
+  border-left-color: var(--admin-brand) !important;
+}
+
+#admin-dashboard [role="alert"] {
+  background-color: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #7f1d1d !important;
+}
+
+#admin-dashboard [role="alert"] [class*="text-red-"] {
+  color: #991b1b !important;
+}
+
+.admin-new-order-pulse {
+  animation: admin-new-order-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes admin-new-order-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(234 88 12 / 16%); }
+  50% { box-shadow: 0 0 0 8px rgb(234 88 12 / 0%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .custom-scrollbar {

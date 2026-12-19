@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, Clock3, MapPin, Search, Truck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, Clock3, Inbox, MapPin, Search, Truck } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Pedido, Repartidor } from '../../types/delivery';
 
@@ -17,6 +17,10 @@ type KanbanOrdersProps = {
   weeklySales: Array<{ date: string; day: string; total: number }>;
   activeDrivers: Repartidor[];
   focusNewOrdersSignal?: number;
+  ordersLoading: boolean;
+  ordersError: boolean;
+  onViewHistory: () => void;
+  onRetryOrders: () => void;
 };
 
 type StatusFilter = 'todos' | 'nuevos' | 'cocina' | 'camino' | 'completados';
@@ -63,6 +67,7 @@ function OrderDetails({
   handleAdvanceStatus,
   handleAssignAndSend,
   setAssignDriverSelection,
+  formatCurrency,
   showRestore,
 }: {
   order: Pedido;
@@ -72,6 +77,7 @@ function OrderDetails({
   handleAdvanceStatus: KanbanOrdersProps['handleAdvanceStatus'];
   handleAssignAndSend: KanbanOrdersProps['handleAssignAndSend'];
   setAssignDriverSelection: KanbanOrdersProps['setAssignDriverSelection'];
+  formatCurrency: KanbanOrdersProps['formatCurrency'];
   showRestore: boolean;
 }) {
   return (
@@ -109,7 +115,7 @@ function OrderDetails({
                 {description ? <p className="mt-0.5 break-words text-xs text-slate-600">{description}</p> : null}
                 {notes ? <p className="mt-0.5 break-words rounded bg-yellow-100 px-2 py-1 text-xs font-semibold text-amber-950">Nota: {notes}</p> : null}
               </div>
-              <span className="shrink-0 font-semibold text-slate-900">{new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(item.precio || 0) * Number(item.cantidad || 1))}</span>
+              <span data-price className="shrink-0 font-semibold text-slate-900">{formatCurrency(Number(item.precio || 0) * Number(item.cantidad || 1))}</span>
             </div>
           );
         }) : <p className="px-3 py-2 text-sm text-slate-600">Sin productos cargados</p>}
@@ -117,11 +123,11 @@ function OrderDetails({
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         {order.origen === 'whatsapp' ? <span className="font-semibold text-green-700">Origen: WhatsApp</span> : null}
-        <span>Subtotal: {new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(order.subtotal || 0))}</span>
+        <span>Subtotal: {formatCurrency(Number(order.subtotal || 0))}</span>
         <span>Pago: {order.metodo_pago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</span>
-        <span>Envío: {new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(order.costo_envio || 0))}</span>
-        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Paga con: {new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(order.paga_con))}</span> : null}
-        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Cambio: {new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Math.max(0, Number(order.paga_con) - order.total))}</span> : null}
+        <span>Envío: {formatCurrency(Number(order.costo_envio || 0))}</span>
+        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Paga con: {formatCurrency(Number(order.paga_con))}</span> : null}
+        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Cambio: {formatCurrency(Math.max(0, Number(order.paga_con) - order.total))}</span> : null}
         {order.estado === 'en_camino' ? <span>Repartidor: {getAssignedDriverName(order)}</span> : null}
       </div>
 
@@ -183,6 +189,10 @@ export default function KanbanOrders({
   weeklySales,
   activeDrivers,
   focusNewOrdersSignal = 0,
+  ordersLoading,
+  ordersError,
+  onViewHistory,
+  onRetryOrders,
 }: KanbanOrdersProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos');
   const [search, setSearch] = useState('');
@@ -222,7 +232,7 @@ export default function KanbanOrders({
       <span className={compact ? 'grid min-w-0 grid-cols-[2.4rem_minmax(0,1fr)_auto] grid-rows-2 items-center gap-x-1 gap-y-1 px-2 py-2 text-left' : 'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-3 text-left'}>
           <span className={`shrink-0 text-[10px] font-bold text-slate-600 sm:text-xs ${compact ? 'col-start-1 row-start-1' : ''}`}>#{order.id.slice(0, 5)}</span>
           <span className={`min-w-0 truncate font-bold text-slate-950 ${compact ? 'col-start-2 row-start-1 text-xs' : 'flex-1 basis-24 text-sm'}`}>{order.cliente_nombre}</span>
-          <span className={`shrink-0 font-black text-black ${compact ? 'col-start-3 row-start-1 text-sm' : 'text-base'}`}>{formatCurrency(order.total)}</span>
+          <span data-price className={`shrink-0 font-black text-black ${compact ? 'col-start-3 row-start-1 text-sm' : 'text-base'}`}>{formatCurrency(order.total)}</span>
           <span data-order-status-badge className={`shrink-0 rounded-full px-1.5 py-1 text-center font-extrabold leading-none text-white ${compact ? 'col-span-2 col-start-1 row-start-2 max-w-[5.2rem] text-[9px] sm:text-[10px]' : 'text-[10px]' } ${status.badge}`}>{status.label}</span>
           <span className={`flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-slate-600 ${compact ? 'col-start-3 row-start-2 justify-end' : ''}`}><Clock3 className="h-3 w-3" />{createdTime}{compact ? <ChevronDown className={`ml-0.5 h-3 w-3 transition ${expandedOrderId === order.id ? 'rotate-180' : ''}`} /> : null}</span>
           {!compact ? <span className="ml-auto shrink-0 text-xs text-slate-500">{getTimeElapsed(order.created_at)}</span> : null}
@@ -239,6 +249,7 @@ export default function KanbanOrders({
       handleAdvanceStatus={handleAdvanceStatus}
       handleAssignAndSend={handleAssignAndSend}
       setAssignDriverSelection={setAssignDriverSelection}
+      formatCurrency={formatCurrency}
       showRestore={order.estado === 'completado' || order.estado === 'entregado'}
     />
   );
@@ -301,13 +312,44 @@ export default function KanbanOrders({
         <span className="font-semibold">{filteredOrders.length} {filteredOrders.length === 1 ? 'pedido' : 'pedidos'} en vivo</span>
       </div>
 
-      {filteredOrders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
-          No hay pedidos que coincidan con estos filtros.
+      {ordersError ? (
+        <div role="alert" className="flex flex-col items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-4 text-sm font-semibold text-red-900 sm:flex-row">
+          <span>No se pudieron cargar los pedidos. Revisá tu conexión e intentá de nuevo.</span>
+          <button type="button" onClick={onRetryOrders} className="min-h-11 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-800 hover:bg-red-100">Reintentar</button>
         </div>
+      ) : ordersLoading ? (
+        <div aria-label="Cargando pedidos" aria-busy="true" className="space-y-2">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item} className="flex min-h-[4.5rem] items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 animate-pulse">
+              <span className="h-10 w-10 rounded-lg bg-slate-200" />
+              <span className="flex-1 space-y-2">
+                <span className="block h-3 w-2/5 rounded bg-slate-200" />
+                <span className="block h-3 w-1/4 rounded bg-slate-100" />
+              </span>
+              <span className="h-8 w-20 rounded-lg bg-slate-200" />
+            </div>
+          ))}
+        </div>
+      ) : filteredOrders.length === 0 ? (
+        statusFilter === 'nuevos' && !search.trim() ? (
+          <div className="rounded-2xl border border-orange-200 bg-white px-5 py-9 text-center shadow-sm sm:py-12">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-50 text-orange-700">
+              <Inbox className="h-8 w-8" aria-hidden="true" />
+            </span>
+            <h3 className="mt-4 text-lg font-extrabold text-slate-950">Sin pedidos nuevos, ¡todo al día!</h3>
+            <p className="mt-1 text-sm text-slate-600">Cuando entre un pedido, lo vas a ver acá.</p>
+            <button type="button" onClick={onViewHistory} className="mt-5 min-h-11 rounded-xl bg-orange-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-orange-800">
+              Ver historial
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+            No hay pedidos que coincidan con estos filtros.
+          </div>
+        )
       ) : null}
 
-      <div className="space-y-1.5 lg:hidden">
+      {!ordersLoading && !ordersError && filteredOrders.length > 0 ? <div className="space-y-1.5 lg:hidden">
         <AnimatePresence initial={false}>
           {filteredOrders.map((order) => {
             const status = statusStyles[order.estado];
@@ -332,14 +374,20 @@ export default function KanbanOrders({
                   </button>
                   {getNextAction(order) ? <div className="flex h-full items-center justify-center border-l border-slate-200/80">{renderPrimaryAction(order, true)}</div> : null}
                 </div>
-                {isExpanded ? renderDetails(order) : null}
+                <AnimatePresence initial={false}>
+                  {isExpanded ? (
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: 'easeInOut' }} className="overflow-hidden">
+                      {renderDetails(order)}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </motion.article>
             );
           })}
         </AnimatePresence>
-      </div>
+      </div> : null}
 
-      <div className="hidden items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.9fr)]">
+      {!ordersLoading && !ordersError && filteredOrders.length > 0 ? <div className="hidden items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.9fr)]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 px-4 py-3">
             <h3 className="text-base font-extrabold text-slate-950">Pedidos en Vivo</h3>
@@ -386,7 +434,7 @@ export default function KanbanOrders({
                         </td>
                         <td className="px-2 py-2">{renderPrimaryAction(order)}</td>
                       </tr>
-                      {expanded ? <tr><td colSpan={5} className="border-b border-slate-200 bg-slate-50">{renderDetails(order)}</td></tr> : null}
+                      {expanded ? <tr><td colSpan={5} className="border-b border-slate-200 bg-slate-50"><AnimatePresence initial={false}><motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: 'easeInOut' }} className="overflow-hidden">{renderDetails(order)}</motion.div></AnimatePresence></td></tr> : null}
                     </React.Fragment>
                   );
                 })}
@@ -439,7 +487,7 @@ export default function KanbanOrders({
             ) : <p className="text-sm text-slate-600">No hay repartidores activos.</p>}
           </section>
         </aside>
-      </div>
+      </div> : null}
     </div>
   );
 }
