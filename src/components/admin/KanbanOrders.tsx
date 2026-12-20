@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Clock3, RotateCcw, Truck, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CheckCircle2, ChevronDown, Clock3, Inbox, MapPin, Search, Truck } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Pedido, Repartidor } from '../../types/delivery';
 
@@ -14,16 +14,166 @@ type KanbanOrdersProps = {
   formatCurrency: (value: number) => string;
   assignDriverSelection: Record<string, string>;
   setAssignDriverSelection: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  weeklySales: Array<{ date: string; day: string; total: number }>;
+  activeDrivers: Repartidor[];
+  focusNewOrdersSignal?: number;
+  ordersLoading: boolean;
+  ordersError: boolean;
+  onViewHistory: () => void;
+  onRetryOrders: () => void;
 };
 
-type TabKey = 'nuevos' | 'cocina' | 'camino' | 'completados' | 'historial';
+type StatusFilter = 'todos' | 'nuevos' | 'cocina' | 'camino' | 'completados';
+type StatusStyle = { label: string; badge: string; card: string; edge: string; surface: string };
 
-type TabConfig = {
-  key: TabKey;
-  label: string;
-  filter: (order: Pedido) => boolean;
-  badgeClass: string;
+const statusStyles: Record<Pedido['estado'], StatusStyle> = {
+  pendiente: { label: 'PENDIENTE', badge: 'bg-orange-600 text-white', card: 'border-amber-400 bg-yellow-100 border-l-orange-600', edge: 'border-l-orange-600', surface: 'bg-yellow-100' },
+  en_preparacion: { label: 'EN COCINA', badge: 'bg-orange-800 text-white', card: 'border-orange-300 bg-orange-50 border-l-orange-700', edge: 'border-l-orange-700', surface: 'bg-orange-50' },
+  en_camino: { label: 'EN CAMINO', badge: 'bg-blue-700 text-white', card: 'border-blue-300 bg-blue-50 border-l-blue-700', edge: 'border-l-blue-700', surface: 'bg-blue-50' },
+  completado: { label: 'COMPLETADO', badge: 'bg-green-700 text-white', card: 'border-green-300 bg-green-50 border-l-green-700', edge: 'border-l-green-700', surface: 'bg-green-50' },
+  entregado: { label: 'ENTREGADO', badge: 'bg-green-700 text-white', card: 'border-green-300 bg-green-50 border-l-green-700', edge: 'border-l-green-700', surface: 'bg-green-50' },
+  cancelado: { label: 'CANCELADO', badge: 'bg-red-700 text-white', card: 'border-red-300 bg-red-50 border-l-red-700', edge: 'border-l-red-700', surface: 'bg-red-50' },
 };
+
+const statusFilters: Array<{ key: StatusFilter; label: string }> = [
+  { key: 'todos', label: 'Todos' },
+  { key: 'nuevos', label: 'Nuevos' },
+  { key: 'cocina', label: 'En Cocina' },
+  { key: 'camino', label: 'En Camino' },
+  { key: 'completados', label: 'Completados' },
+];
+
+const filterOrdersByStatus = (order: Pedido, filter: StatusFilter) => {
+  if (filter === 'todos') return true;
+  if (filter === 'nuevos') return order.estado === 'pendiente';
+  if (filter === 'cocina') return order.estado === 'en_preparacion';
+  if (filter === 'camino') return order.estado === 'en_camino';
+  if (filter === 'completados') return order.estado === 'completado' || order.estado === 'entregado';
+  return order.estado === 'completado' || order.estado === 'entregado';
+};
+
+const getNextAction = (order: Pedido) => {
+  if (order.estado === 'pendiente') return { label: 'ACEPTAR', icon: ArrowRight, tone: 'bg-green-700 hover:bg-green-800', next: 'en_preparacion' as const };
+  if (order.estado === 'en_preparacion') return { label: 'MARCAR ENVIADO', icon: Truck, tone: 'bg-blue-700 hover:bg-blue-800', next: null };
+  if (order.estado === 'en_camino') return { label: 'MARCAR ENTREGADO', icon: CheckCircle2, tone: 'bg-green-700 hover:bg-green-800', next: 'entregado' as const };
+  return null;
+};
+
+function OrderDetails({
+  order,
+  repartidores,
+  selectedDriver,
+  getAssignedDriverName,
+  handleAdvanceStatus,
+  handleAssignAndSend,
+  setAssignDriverSelection,
+  formatCurrency,
+  showRestore,
+}: {
+  order: Pedido;
+  repartidores: Repartidor[];
+  selectedDriver: string;
+  getAssignedDriverName: (order: Pedido) => string;
+  handleAdvanceStatus: KanbanOrdersProps['handleAdvanceStatus'];
+  handleAssignAndSend: KanbanOrdersProps['handleAssignAndSend'];
+  setAssignDriverSelection: KanbanOrdersProps['setAssignDriverSelection'];
+  formatCurrency: KanbanOrdersProps['formatCurrency'];
+  showRestore: boolean;
+}) {
+  return (
+    <div className="space-y-3 border-t border-slate-200 px-3 py-3 text-left sm:px-4">
+      <div className="flex items-start gap-2 text-sm text-slate-800">
+        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+        <div className="min-w-0">
+          <p className="break-words font-medium">{order.cliente_direccion || 'Retiro en el local'}</p>
+          {order.entre_calles ? <p className="mt-0.5 text-xs text-slate-600">Entre calles: {order.entre_calles}</p> : null}
+          {order.cliente_telefono ? <a href={`tel:${order.cliente_telefono}`} className="mt-0.5 inline-block text-xs font-semibold text-blue-700">{order.cliente_telefono}</a> : null}
+        </div>
+      </div>
+
+      {order.notas ? <p className="rounded-lg border border-amber-400 bg-yellow-100 px-3 py-2 text-sm font-semibold text-amber-950">📝 {order.notas}</p> : null}
+
+      <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        {order.items?.length ? order.items.map((item, index) => {
+          const itemDetails = item as typeof item & {
+            descripcion?: string | null;
+            foto?: string | null;
+            imagen?: string | null;
+            img?: string | null;
+            notas?: string | null;
+            observaciones?: string | null;
+            producto?: { descripcion?: string | null; imagen?: string | null; imagen_url?: string | null; foto?: string | null };
+          };
+          const imageUrl = item.imagen_url || itemDetails.imagen || itemDetails.foto || itemDetails.img || itemDetails.producto?.imagen_url || itemDetails.producto?.imagen || itemDetails.producto?.foto;
+          const notes = itemDetails.notas || itemDetails.observaciones;
+          const description = itemDetails.descripcion || itemDetails.producto?.descripcion;
+          return (
+            <div key={`${order.id}-${index}`} className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
+              {imageUrl ? <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 bg-white object-contain" /> : null}
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-slate-800"><strong className="mr-1 text-slate-950">{item.cantidad || 1}×</strong>{item.nombre || 'Producto'}</p>
+                {description ? <p className="mt-0.5 break-words text-xs text-slate-600">{description}</p> : null}
+                {notes ? <p className="mt-0.5 break-words rounded bg-yellow-100 px-2 py-1 text-xs font-semibold text-amber-950">Nota: {notes}</p> : null}
+              </div>
+              <span data-price className="shrink-0 font-semibold text-slate-900">{formatCurrency(Number(item.precio || 0) * Number(item.cantidad || 1))}</span>
+            </div>
+          );
+        }) : <p className="px-3 py-2 text-sm text-slate-600">Sin productos cargados</p>}
+      </div>
+
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+        {order.origen === 'whatsapp' ? <span className="font-semibold text-green-700">Origen: WhatsApp</span> : null}
+        <span>Subtotal: {formatCurrency(Number(order.subtotal || 0))}</span>
+        <span>Pago: {order.metodo_pago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</span>
+        <span>Envío: {formatCurrency(Number(order.costo_envio || 0))}</span>
+        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Paga con: {formatCurrency(Number(order.paga_con))}</span> : null}
+        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Cambio: {formatCurrency(Math.max(0, Number(order.paga_con) - order.total))}</span> : null}
+        {order.estado === 'en_camino' ? <span>Repartidor: {getAssignedDriverName(order)}</span> : null}
+      </div>
+
+      {order.estado === 'en_preparacion' ? (
+        <label className="block text-xs font-semibold text-slate-700">
+          Asignar repartidor
+          <select
+            value={selectedDriver}
+            onChange={(event) => {
+              const value = event.target.value;
+              setAssignDriverSelection((previous) => ({ ...previous, [order.id]: value }));
+              if (value) void handleAssignAndSend(order, value);
+            }}
+            className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+          >
+            <option value="">Seleccionar repartidor</option>
+            {repartidores.map((driver) => <option key={driver.id} value={driver.id}>{driver.nombre}</option>)}
+          </select>
+        </label>
+      ) : null}
+
+      {order.estado === 'pendiente' || order.estado === 'en_preparacion' ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(`¿Cancelar el pedido de ${order.cliente_nombre}?`)) {
+              void handleAdvanceStatus(order, 'cancelado');
+            }
+          }}
+          className="min-h-10 rounded-lg border border-red-600 bg-white px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50"
+        >
+          Cancelar pedido
+        </button>
+      ) : null}
+      {showRestore ? (
+        <button
+          type="button"
+          onClick={() => void handleAdvanceStatus(order, 'en_preparacion')}
+          className="min-h-10 rounded-lg border border-slate-400 bg-white px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+        >
+          Restaurar a cocina
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 export default function KanbanOrders({
   orders,
@@ -36,361 +186,308 @@ export default function KanbanOrders({
   formatCurrency,
   assignDriverSelection,
   setAssignDriverSelection,
+  weeklySales,
+  activeDrivers,
+  focusNewOrdersSignal = 0,
+  ordersLoading,
+  ordersError,
+  onViewHistory,
+  onRetryOrders,
 }: KanbanOrdersProps) {
-  const [activeTab, setActiveTab] = useState<TabKey>('nuevos');
-  const [activeOrderIndex, setActiveOrderIndex] = useState(0);
-  const carouselRef = useRef<HTMLDivElement>(null);
-
-  const getDelayBadge = (createdAt: string) => {
-    const minutes = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000));
-
-    if (minutes < 10) {
-      return {
-        label: `${minutes}m`,
-        className: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-      };
-    }
-
-    if (minutes < 20) {
-      return {
-        label: `${minutes}m`,
-        className: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
-      };
-    }
-
-    return {
-      label: `${minutes}m`,
-      className: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
-    };
-  };
-
-  const tabs: TabConfig[] = useMemo(
-    () => [
-      {
-        key: 'nuevos',
-        label: '📥 Nuevos',
-        filter: (order) => order.estado === 'pendiente',
-        badgeClass: 'bg-amber-500/15 text-amber-300',
-      },
-      {
-        key: 'cocina',
-        label: '🍳 En Cocina',
-        filter: (order) => order.estado === 'en_preparacion',
-        badgeClass: 'bg-orange-500/15 text-orange-300',
-      },
-      {
-        key: 'camino',
-        label: '🛵 En Camino',
-        filter: (order) => order.estado === 'en_camino',
-        badgeClass: 'bg-cyan-500/15 text-cyan-300',
-      },
-      {
-        key: 'completados',
-        label: '✅ Completados',
-        filter: (order) => order.estado === 'completado',
-        badgeClass: 'bg-emerald-500/15 text-emerald-300',
-      },
-      {
-        key: 'historial',
-        label: '🕘 Historial',
-        filter: (order) => order.estado === 'completado',
-        badgeClass: 'bg-slate-700/80 text-slate-300',
-      },
-    ],
-    []
-  );
-
-  const visibleOrders = useMemo(() => {
-    const activeConfig = tabs.find((tab) => tab.key === activeTab);
-    if (!activeConfig) return [];
-    return [...orders.filter(activeConfig.filter)].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [activeTab, orders, tabs]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos');
+  const [search, setSearch] = useState('');
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveOrderIndex((index) => Math.min(index, Math.max(visibleOrders.length - 1, 0)));
-  }, [visibleOrders.length]);
+    if (focusNewOrdersSignal > 0) {
+      setSearch('');
+      setStatusFilter('nuevos');
+      setExpandedOrderId(null);
+    }
+  }, [focusNewOrdersSignal]);
 
-  const isKitchenTab = activeTab === 'cocina';
-  const isHistoryTab = activeTab === 'historial';
-  const scrollToOrder = (index: number) => {
-    const carousel = carouselRef.current;
-    const card = carousel?.querySelectorAll<HTMLElement>('[data-order-card]')[index];
-    if (!carousel || !card) return;
-    const cardLeft = card.getBoundingClientRect().left - carousel.getBoundingClientRect().left + carousel.scrollLeft;
-    carousel.scrollTo({
-      left: cardLeft - (carousel.clientWidth - card.offsetWidth) / 2,
-      behavior: 'smooth',
-    });
-    setActiveOrderIndex(index);
+  const filteredOrders = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return [...orders]
+      .filter((order) => filterOrdersByStatus(order, statusFilter))
+      .filter((order) => !query || order.cliente_nombre.toLocaleLowerCase().includes(query) || order.id.toLocaleLowerCase().includes(query))
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [orders, search, statusFilter]);
+
+  const runPrimaryAction = (order: Pedido) => {
+    const action = getNextAction(order);
+    if (!action) return;
+    if (action.next) {
+      void handleAdvanceStatus(order, action.next);
+    } else {
+      void handleQuickAssign(order);
+    }
   };
+
+  const renderOrderContents = (order: Pedido, compact = false) => {
+    const status = statusStyles[order.estado];
+    const createdTime = new Date(order.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+
+    return (
+      <span className={compact ? 'grid min-w-0 grid-cols-[2.4rem_minmax(0,1fr)_auto] grid-rows-2 items-center gap-x-1 gap-y-1 px-2 py-2 text-left' : 'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-3 text-left'}>
+          <span className={`shrink-0 text-[10px] font-bold text-slate-600 sm:text-xs ${compact ? 'col-start-1 row-start-1' : ''}`}>#{order.id.slice(0, 5)}</span>
+          <span className={`min-w-0 truncate font-bold text-slate-950 ${compact ? 'col-start-2 row-start-1 text-xs' : 'flex-1 basis-24 text-sm'}`}>{order.cliente_nombre}</span>
+          <span data-price className={`shrink-0 font-black text-black ${compact ? 'col-start-3 row-start-1 text-sm' : 'text-base'}`}>{formatCurrency(order.total)}</span>
+          <span data-order-status-badge className={`shrink-0 rounded-full px-1.5 py-1 text-center font-extrabold leading-none text-white ${compact ? 'col-span-2 col-start-1 row-start-2 max-w-[5.2rem] text-[9px] sm:text-[10px]' : 'text-[10px]' } ${status.badge}`}>{status.label}</span>
+          <span className={`flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-slate-600 ${compact ? 'col-start-3 row-start-2 justify-end' : ''}`}><Clock3 className="h-3 w-3" />{createdTime}{compact ? <ChevronDown className={`ml-0.5 h-3 w-3 transition ${expandedOrderId === order.id ? 'rotate-180' : ''}`} /> : null}</span>
+          {!compact ? <span className="ml-auto shrink-0 text-xs text-slate-500">{getTimeElapsed(order.created_at)}</span> : null}
+      </span>
+    );
+  };
+
+  const renderDetails = (order: Pedido) => (
+    <OrderDetails
+      order={order}
+      repartidores={repartidores}
+      selectedDriver={order.repartidor_id || assignDriverSelection[order.id] || ''}
+      getAssignedDriverName={getAssignedDriverName}
+      handleAdvanceStatus={handleAdvanceStatus}
+      handleAssignAndSend={handleAssignAndSend}
+      setAssignDriverSelection={setAssignDriverSelection}
+      formatCurrency={formatCurrency}
+      showRestore={order.estado === 'completado' || order.estado === 'entregado'}
+    />
+  );
+
+  const renderPrimaryAction = (order: Pedido, compact = false) => {
+    const action = getNextAction(order);
+    if (!action) return null;
+    return (
+      <button
+        type="button"
+        data-primary-action
+        data-compact-action={compact ? '' : undefined}
+        onClick={() => runPrimaryAction(order)}
+        className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition ${action.tone} ${compact ? 'h-12 w-[4.75rem] min-h-0 flex-col gap-0.5 px-1 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
+        aria-label={`${action.label}: ${order.cliente_nombre}`}
+        title={action.label}
+      >
+        <action.icon className={`shrink-0 ${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'}`} />
+        {action.label}
+      </button>
+    );
+  };
+
+  const maxWeeklySales = Math.max(0, ...weeklySales.map((entry) => entry.total));
 
   return (
     <div className="space-y-3">
-      <div className="sticky top-0 z-20 rounded-2xl border border-slate-800 bg-slate-950/95 p-2.5 shadow-lg shadow-slate-950/30 backdrop-blur sm:p-3">
-        <div className="flex gap-2 overflow-x-auto pb-0.5">
-          {tabs.map((tab) => {
-            const count = orders.filter(tab.filter).length;
-            const isActive = tab.key === activeTab;
-            const activeTone = tab.key === 'nuevos'
-              ? 'bg-amber-400 text-slate-950'
-              : tab.key === 'cocina'
-                ? 'bg-cyan-400 text-slate-950'
-                : tab.key === 'camino'
-                  ? 'bg-sky-400 text-slate-950'
-                  : tab.key === 'completados'
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'bg-violet-400 text-slate-950';
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+        <label className="relative block min-w-0">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar por nombre o N°"
+            aria-label="Buscar pedidos por nombre o número"
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+          />
+        </label>
+
+        <div className="flex flex-wrap gap-1.5">
+          {statusFilters.map((filter) => {
+            const count = orders.filter((order) => filterOrdersByStatus(order, filter.key)).length;
+            const active = statusFilter === filter.key;
+            const style = filter.key === 'nuevos' ? 'bg-orange-600' : filter.key === 'cocina' ? 'bg-orange-800' : filter.key === 'camino' ? 'bg-blue-700' : filter.key === 'completados' ? 'bg-green-700' : 'bg-slate-700';
             return (
               <button
-                key={tab.key}
+                key={filter.key}
                 type="button"
-                onClick={() => {
-                  setActiveTab(tab.key);
-                  setActiveOrderIndex(0);
-                  if (carouselRef.current) carouselRef.current.scrollLeft = 0;
-                }}
-                className={`min-h-11 shrink-0 rounded-full px-3 py-2 text-sm font-semibold transition ${isActive ? activeTone : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                onClick={() => setStatusFilter(filter.key)}
+                className={`min-h-9 rounded-full px-3 py-1.5 text-xs font-bold transition ${active ? `${style} text-white` : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
               >
-                {tab.label}
-                <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] ${isActive ? 'bg-slate-950/20 text-slate-950' : tab.badgeClass}`}>
-                  {count}
-                </span>
+                {filter.label}<span className={`ml-1.5 font-bold ${active ? '' : 'text-slate-500'}`}>{count}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="space-y-3">
-        {visibleOrders.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/30 p-6 text-center text-sm text-slate-500">
-            No hay pedidos en esta pestaña.
+      <div className="flex items-center justify-between px-1 text-sm text-slate-700">
+        <span className="font-semibold">{filteredOrders.length} {filteredOrders.length === 1 ? 'pedido' : 'pedidos'} en vivo</span>
+      </div>
+
+      {ordersError ? (
+        <div role="alert" className="flex flex-col items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-4 text-sm font-semibold text-red-900 sm:flex-row">
+          <span>No se pudieron cargar los pedidos. Revisá tu conexión e intentá de nuevo.</span>
+          <button type="button" onClick={onRetryOrders} className="min-h-11 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-800 hover:bg-red-100">Reintentar</button>
+        </div>
+      ) : ordersLoading ? (
+        <div aria-label="Cargando pedidos" aria-busy="true" className="space-y-2">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item} className="flex min-h-[4.5rem] items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 animate-pulse">
+              <span className="h-10 w-10 rounded-lg bg-slate-200" />
+              <span className="flex-1 space-y-2">
+                <span className="block h-3 w-2/5 rounded bg-slate-200" />
+                <span className="block h-3 w-1/4 rounded bg-slate-100" />
+              </span>
+              <span className="h-8 w-20 rounded-lg bg-slate-200" />
+            </div>
+          ))}
+        </div>
+      ) : filteredOrders.length === 0 ? (
+        statusFilter === 'nuevos' && !search.trim() ? (
+          <div className="rounded-2xl border border-orange-200 bg-white px-5 py-9 text-center shadow-sm sm:py-12">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-50 text-orange-700">
+              <Inbox className="h-8 w-8" aria-hidden="true" />
+            </span>
+            <h3 className="mt-4 text-lg font-extrabold text-slate-950">Sin pedidos nuevos, ¡todo al día!</h3>
+            <p className="mt-1 text-sm text-slate-600">Cuando entre un pedido, lo vas a ver acá.</p>
+            <button type="button" onClick={onViewHistory} className="mt-5 min-h-11 rounded-xl bg-orange-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-orange-800">
+              Ver historial
+            </button>
           </div>
         ) : (
-          <>
-            <div className="flex items-center justify-between gap-3 px-1">
-              <p className="text-sm font-semibold text-slate-200">Pedido {Math.min(activeOrderIndex + 1, visibleOrders.length)} de {visibleOrders.length}</p>
-              <div className="flex items-center gap-1.5" aria-label="Indicadores de pedidos">
-                {visibleOrders.map((order, index) => (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+            No hay pedidos que coincidan con estos filtros.
+          </div>
+        )
+      ) : null}
+
+      {!ordersLoading && !ordersError && filteredOrders.length > 0 ? <div className="space-y-1.5 lg:hidden">
+        <AnimatePresence initial={false}>
+          {filteredOrders.map((order) => {
+            const status = statusStyles[order.estado];
+            const isExpanded = expandedOrderId === order.id;
+            return (
+              <motion.article
+                key={order.id}
+                layout
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm ${status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
+              >
+                <div className={`grid min-w-0 items-center ${getNextAction(order) ? 'grid-cols-[minmax(0,1fr)_5rem]' : 'grid-cols-1'}`}>
                   <button
-                    key={order.id}
                     type="button"
-                    aria-label={`Ver pedido ${index + 1}`}
-                    aria-current={Math.min(activeOrderIndex, visibleOrders.length - 1) === index ? 'true' : undefined}
-                    onClick={() => scrollToOrder(index)}
-                    className="flex h-8 min-w-5 items-center justify-center"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                    className="min-h-0 min-w-0 text-left"
                   >
-                    <span className={`h-1.5 rounded-full transition-all duration-300 ${Math.min(activeOrderIndex, visibleOrders.length - 1) === index ? 'w-5 bg-cyan-300' : 'w-1.5 bg-slate-600'}`} />
+                    {renderOrderContents(order, true)}
                   </button>
+                  {getNextAction(order) ? <div className="flex h-full items-center justify-center border-l border-slate-200/80">{renderPrimaryAction(order, true)}</div> : null}
+                </div>
+                <AnimatePresence initial={false}>
+                  {isExpanded ? (
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: 'easeInOut' }} className="overflow-hidden">
+                      {renderDetails(order)}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </motion.article>
+            );
+          })}
+        </AnimatePresence>
+      </div> : null}
+
+      {!ordersLoading && !ordersError && filteredOrders.length > 0 ? <div className="hidden items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.9fr)]">
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h3 className="text-base font-extrabold text-slate-950">Pedidos en Vivo</h3>
+          </div>
+          {filteredOrders.length ? (
+            <table className="w-full table-fixed border-collapse text-left">
+              <colgroup>
+                <col className="w-[15%]" />
+                <col className="w-[25%]" />
+                <col className="w-[17%]" />
+                <col className="w-[18%]" />
+                <col className="w-[25%]" />
+              </colgroup>
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                <tr>
+                  <th className="px-2 py-2">Pedido</th>
+                  <th className="px-2 py-2">Cliente</th>
+                  <th className="px-2 py-2">Total</th>
+                  <th className="px-2 py-2">Estado</th>
+                  <th className="px-2 py-2">Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredOrders.map((order) => {
+                  const status = statusStyles[order.estado];
+                  const expanded = expandedOrderId === order.id;
+                  return (
+                    <React.Fragment key={order.id}>
+                      <tr className={`border-b border-slate-200 ${order.estado === 'pendiente' ? 'ring-1 ring-inset ring-orange-400/40' : ''}`}>
+                        <td className={`border-l-[6px] px-2 py-2 ${status.edge} ${status.surface}`}>
+                          <button type="button" aria-expanded={expanded} onClick={() => setExpandedOrderId(expanded ? null : order.id)} className="flex min-h-0 w-full items-center gap-1 text-left">
+                            <span className="truncate text-[11px] font-extrabold text-slate-900">#{order.id.slice(0, 6)}</span>
+                            <ChevronDown className={`h-3 w-3 shrink-0 text-slate-600 transition ${expanded ? 'rotate-180' : ''}`} />
+                          </button>
+                          <span className="mt-0.5 block text-[9px] text-slate-600">{new Date(order.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span>
+                        </td>
+                        <td className="min-w-0 px-2 py-2">
+                          <span className="block truncate text-xs font-bold text-slate-950">{order.cliente_nombre}</span>
+                          <span className="block truncate text-[10px] text-slate-600">{order.cliente_telefono}</span>
+                        </td>
+                        <td className="px-2 py-2 text-sm font-extrabold text-black">{formatCurrency(order.total)}</td>
+                        <td className="px-1 py-2">
+                          <span data-order-status-badge className={`inline-block max-w-full rounded-full px-2 py-1 text-center text-[9px] font-extrabold leading-tight text-white ${status.badge}`}>{status.label}</span>
+                        </td>
+                        <td className="px-2 py-2">{renderPrimaryAction(order)}</td>
+                      </tr>
+                      {expanded ? <tr><td colSpan={5} className="border-b border-slate-200 bg-slate-50"><AnimatePresence initial={false}><motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: 'easeInOut' }} className="overflow-hidden">{renderDetails(order)}</motion.div></AnimatePresence></td></tr> : null}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : <p className="p-6 text-center text-sm text-slate-600">No hay pedidos para mostrar.</p>}
+        </section>
+
+        <aside className="min-w-0 space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-950">Ventas de la semana</h3>
+                <p className="text-xs text-slate-500">Lunes a domingo</p>
+              </div>
+              <span className="rounded-full bg-orange-100 px-2 py-1 text-xs font-bold text-orange-800">ARS</span>
+            </div>
+            <div role="img" aria-label="Gráfico de ventas diarias de esta semana" className="grid h-36 grid-cols-7 gap-2">
+              {weeklySales.map((entry) => (
+                <div key={entry.date} className="flex min-w-0 flex-col items-center justify-end gap-1">
+                  <span className="text-center text-[9px] font-semibold text-slate-700" title={formatCurrency(entry.total)}>{entry.total ? `${Math.round(entry.total / 1000)}k` : '—'}</span>
+                  <div className="flex h-24 w-full items-end rounded-t-md bg-orange-50">
+                    <div className="w-full rounded-t-md bg-orange-500 transition-all" style={{ height: `${maxWeeklySales ? Math.max(5, (entry.total / maxWeeklySales) * 100) : 5}%` }} />
+                  </div>
+                  <span className="text-[9px] font-semibold capitalize text-slate-600">{entry.day}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-base font-extrabold text-slate-950">Repartidores activos</h3>
+              <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-extrabold text-green-800">{activeDrivers.length}</span>
+            </div>
+            {activeDrivers.length ? (
+              <div className="max-h-56 space-y-2 overflow-y-auto">
+                {activeDrivers.map((driver) => (
+                  <div key={driver.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">{driver.nombre}</p>
+                      <p className="truncate text-xs text-slate-600">{driver.telefono || 'Sin teléfono'}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-extrabold text-white ${driver.estado === 'disponible' ? 'bg-green-700' : 'bg-orange-800'}`}>
+                      {driver.estado === 'disponible' ? 'DISPONIBLE' : 'OCUPADO'}
+                    </span>
+                  </div>
                 ))}
               </div>
-            </div>
-
-            <div
-              ref={carouselRef}
-              onScroll={(event) => {
-                const container = event.currentTarget;
-                const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-order-card]'));
-                const viewportCenter = container.scrollLeft + container.clientWidth / 2;
-                const nearestIndex = cards.reduce(
-                  (nearest, card, index) => {
-                    const cardCenter = container.scrollLeft + card.getBoundingClientRect().left - container.getBoundingClientRect().left + card.offsetWidth / 2;
-                    const distance = Math.abs(cardCenter - viewportCenter);
-                    return distance < nearest.distance ? { index, distance } : nearest;
-                  },
-                  { index: 0, distance: Number.POSITIVE_INFINITY }
-                );
-                setActiveOrderIndex(nearestIndex.index);
-              }}
-              className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 scroll-smooth"
-              style={{ scrollbarWidth: 'none' }}
-            >
-              <AnimatePresence initial={false} mode="popLayout">
-                {visibleOrders.map((order) => {
-              const selectedDriver = order.repartidor_id || assignDriverSelection[order.id] || '';
-              const isPending = order.estado === 'pendiente';
-              const isInKitchen = order.estado === 'en_preparacion';
-              const delayBadge = getDelayBadge(order.created_at);
-              const statusValue = order.estado as string;
-              const statusLabel = statusValue === 'pendiente'
-                ? 'Pendiente'
-                : statusValue === 'en_preparacion'
-                  ? 'En preparación'
-                  : statusValue === 'en_camino'
-                    ? 'En reparto'
-                    : statusValue === 'cancelado'
-                      ? 'Cancelado'
-                      : 'Entregado';
-              const statusTone = statusValue === 'pendiente'
-                ? 'border-slate-800 bg-amber-500/5 border-t-amber-400'
-                : statusValue === 'en_preparacion'
-                  ? 'border-slate-800 bg-cyan-500/5 border-t-cyan-400'
-                  : statusValue === 'cancelado'
-                    ? 'border-slate-800 bg-rose-500/5 border-t-rose-400'
-                    : statusValue === 'en_camino'
-                      ? 'border-slate-800 bg-sky-500/5 border-t-sky-400'
-                      : 'border-slate-800 bg-emerald-500/5 border-t-emerald-400';
-              const statusBadgeTone = statusValue === 'pendiente'
-                ? 'border-amber-400/30 bg-amber-400/10 text-amber-200'
-                : statusValue === 'en_preparacion'
-                  ? 'border-cyan-400/30 bg-cyan-400/10 text-cyan-200'
-                  : statusValue === 'cancelado'
-                    ? 'border-rose-400/30 bg-rose-400/10 text-rose-200'
-                    : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200';
-              const primaryAction = isPending
-                ? { label: 'Pasar a Cocina', run: () => handleAdvanceStatus(order, 'en_preparacion') }
-                : isInKitchen
-                  ? { label: 'Asignar delivery', run: () => handleQuickAssign(order) }
-                  : order.estado === 'en_camino'
-                    ? { label: 'Marcar entregado', run: () => handleAdvanceStatus(order, 'completado') }
-                    : isHistoryTab
-                      ? { label: 'Restaurar a cocina', run: () => handleAdvanceStatus(order, 'en_preparacion') }
-                      : null;
-
-              return (
-                <motion.article
-                  key={order.id}
-                  data-order-card
-                  layout="position"
-                  initial={{ opacity: 0, x: 48 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -56 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 30, opacity: { duration: 0.18 } }}
-                  whileTap={{ scale: 0.995 }}
-                  className={`relative min-w-0 flex-[0_0_90%] snap-center overflow-hidden rounded-2xl border border-t-2 bg-slate-950/90 p-4 shadow-xl shadow-slate-950/30 transition-colors sm:flex-[0_0_min(90%,560px)] ${statusTone}`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="break-words text-lg font-bold leading-tight text-white">{order.cliente_nombre}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                        <span>#{order.id?.slice(0, 8)}</span>
-                        {order.origen === 'whatsapp' ? <span className="text-emerald-300">WhatsApp</span> : null}
-                        <span className={`rounded-full border px-2 py-0.5 font-semibold ${delayBadge.className}`}>{delayBadge.label}</span>
-                      </div>
-                      <p className="mt-1 break-words text-xs text-slate-300">{order.cliente_telefono} · {order.cliente_direccion || 'Retiro'}</p>
-                    </div>
-                    <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusBadgeTone}`}>{statusLabel}</span>
-                  </div>
-
-                  <div className="mt-3 flex items-end justify-between gap-3 border-b border-slate-800/80 pb-3">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Total del pedido</p>
-                      <p className="mt-0.5 text-xl font-extrabold leading-tight text-emerald-300">{formatCurrency(order.total)}</p>
-                    </div>
-                    <span className="pb-1 text-xs text-slate-400">{order.items?.length || 0} productos</span>
-                  </div>
-
-                  {order.notas ? <p className="mt-3 max-w-full whitespace-normal break-words rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">📝 {order.notas}</p> : null}
-
-                  <div className="mt-3">
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Detalle del pedido</p>
-                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                      {order.items?.length ? order.items.map((it, i) => {
-                        const imageUrl = it.imagen_url || (it as any).imagen || (it as any).foto || (it as any).img || (it as any).producto?.imagen_url || (it as any).producto?.imagen || (it as any).producto?.foto || null;
-                        const notes = (it as any).notas || (it as any).observaciones || null;
-                        const name = it.nombre || 'Producto';
-                        const description = (it as any).descripcion || (it as any).producto?.descripcion || null;
-                        const quantity = it.cantidad || 1;
-                        const itemTotal = Number(it.precio || 0) * Number(quantity);
-                        return (
-                          <div key={`${order.id}-${i}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
-                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-1">
-                              <img
-                                src={imageUrl || 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E'}
-                                alt={name}
-                                className="h-full w-full object-contain"
-                                onError={(e) => {
-                                  e.currentTarget.onerror = null;
-                                  e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E';
-                                }}
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-                                <span className="shrink-0 text-xs font-bold text-cyan-300">{quantity}x</span>
-                                <span className="min-w-0 break-words text-sm font-bold leading-snug text-white">{name}</span>
-                                <span className="shrink-0 text-sm font-semibold text-emerald-300">- {formatCurrency(itemTotal)}</span>
-                              </div>
-                              {description ? <p className="mt-1 whitespace-normal break-words text-xs leading-relaxed text-slate-300">{description}</p> : null}
-                              {notes ? <p className="mt-1 whitespace-normal break-words text-[11px] font-medium text-amber-200">Nota: {notes}</p> : null}
-                            </div>
-                          </div>
-                        );
-                      }) : (
-                        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950/40 px-3 py-3 text-sm text-slate-500">
-                          Sin productos cargados
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {order.estado === 'en_camino' ? (
-                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-cyan-700/50 bg-cyan-500/10 px-3 py-2 text-sm text-cyan-200">
-                      <Truck className="h-4 w-4" />
-                      {getAssignedDriverName(order)}
-                      <span className="ml-auto flex items-center gap-1 text-xs"><Clock3 className="h-3 w-3" /> En reparto</span>
-                    </div>
-                  ) : null}
-
-                  {isKitchenTab ? (
-                    <select
-                      value={selectedDriver}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setAssignDriverSelection((prev) => ({ ...prev, [order.id]: value }));
-                        if (value) {
-                          void handleAssignAndSend(order, value);
-                        }
-                      }}
-                      className="mt-3 min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none"
-                    >
-                      <option value="">Asignar repartidor</option>
-                      {repartidores.map((driver) => (
-                        <option key={driver.id} value={driver.id}>{driver.nombre}</option>
-                      ))}
-                    </select>
-                  ) : null}
-
-                  {order.estado === 'completado' ? (
-                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-700/50 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
-                      <CheckCircle2 className="h-4 w-4" /> Completado
-                    </div>
-                  ) : null}
-
-                  {primaryAction ? (
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void primaryAction.run()}
-                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
-                      >
-                        {isPending ? <ArrowRight className="h-4 w-4" /> : isKitchenTab ? <Truck className="h-4 w-4" /> : isHistoryTab ? <RotateCcw className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-                        {primaryAction.label}
-                      </button>
-                      {!isHistoryTab ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`¿Cancelar el pedido de ${order.cliente_nombre}?`)) {
-                              void handleAdvanceStatus(order, 'cancelado');
-                            }
-                          }}
-                          className="min-h-11 rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-500/20"
-                        >
-                          <X className="mr-1 inline h-4 w-4" />
-                          Cancelar
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </motion.article>
-              );
-                })}
-              </AnimatePresence>
-            </div>
-          </>
-        )}
-      </div>
+            ) : <p className="text-sm text-slate-600">No hay repartidores activos.</p>}
+          </section>
+        </aside>
+      </div> : null}
     </div>
   );
 }
